@@ -1,3 +1,7 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
 using Microsoft.Data.Sqlite;
 namespace PMPaydar;
 
@@ -57,8 +61,40 @@ CREATE INDEX IF NOT EXISTS IX_Records_Activity_Date ON Records(ActivityId,DateIs
         r.Close();
         foreach(var item in legacy)
         {
-            long deviceId;using(var q=c.CreateCommand()){q.CommandText="SELECT Id FROM Devices WHERE Name=$n LIMIT 1";q.Parameters.AddWithValue("$n",item.Device);var v=q.ExecuteScalar();if(v is null)continue;deviceId=(long)v;}
-            long activityId;using(var q=c.CreateCommand()){q.CommandText="SELECT Id FROM Activities WHERE DeviceId=$d AND Title=$t LIMIT 1";q.Parameters.AddWithValue("$d",deviceId);q.Parameters.AddWithValue("$t",item.Activity);var v=q.ExecuteScalar();if(v is null){q.CommandText="INSERT INTO Activities(DeviceId,Title,IntervalDays,Instructions,IsActive) VALUES($d,$t,30,'فعالیت منتقل‌شده از نسخه قبلی؛ فاصله واقعی سرویس را تعیین و فعالیت را فعال کنید.',0);SELECT last_insert_rowid();";v=q.ExecuteScalar();}activityId=(long)v;}
+            long deviceId;
+            using (var q = c.CreateCommand())
+            {
+                q.CommandText = "SELECT Id FROM Devices WHERE Name=$n LIMIT 1";
+                q.Parameters.AddWithValue("$n", item.Device);
+                var value = q.ExecuteScalar();
+                if (value is null || value is DBNull)
+                    continue;
+
+                deviceId = Convert.ToInt64(value, CultureInfo.InvariantCulture);
+            }
+
+            long activityId;
+            using (var q = c.CreateCommand())
+            {
+                q.CommandText = "SELECT Id FROM Activities WHERE DeviceId=$d AND Title=$t LIMIT 1";
+                q.Parameters.AddWithValue("$d", deviceId);
+                q.Parameters.AddWithValue("$t", item.Activity);
+
+                var value = q.ExecuteScalar();
+                if (value is null || value is DBNull)
+                {
+                    q.CommandText = @"INSERT INTO Activities
+(DeviceId,Title,IntervalDays,Instructions,IsActive)
+VALUES($d,$t,30,'فعالیت منتقل‌شده از نسخه قبلی؛ فاصله واقعی سرویس را تعیین و فعالیت را فعال کنید.',0);
+SELECT last_insert_rowid();";
+                    value = q.ExecuteScalar();
+                }
+
+                if (value is null || value is DBNull)
+                    throw new InvalidOperationException("شناسه فعالیت منتقل‌شده از پایگاه داده دریافت نشد.");
+
+                activityId = Convert.ToInt64(value, CultureInfo.InvariantCulture);
+            }
             var validDate=DateTime.TryParseExact(item.Date,"yyyy-MM-dd",System.Globalization.CultureInfo.InvariantCulture,System.Globalization.DateTimeStyles.None,out var greg) || PersianDate.TryParse(item.Date,out greg);
             var iso=PersianDate.ToIso(validDate?greg:DateTime.Today);
             var description=item.Description+(validDate?"":$" | تاریخ واردشده در نسخه قبلی قابل تبدیل نبود: {item.Date}");
