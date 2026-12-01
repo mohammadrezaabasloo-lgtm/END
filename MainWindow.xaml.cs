@@ -37,9 +37,9 @@ public partial class MainWindow : Window
     }
     private void AddButtonVisibility(bool visible)
     {
-        foreach(var b in ((StackPanel)Navigation).Children.OfType<Button>())
-            if(b.Content?.ToString()=="افزودن" || b.Content?.ToString()=="ویرایش" || b.Content?.ToString()=="حذف")
-                b.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
+        AddButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        EditButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
+        DeleteButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
     }
     private void LoadData()
     {
