@@ -1,114 +1,111 @@
+using Microsoft.Data.Sqlite;
+using System.Data;
 using System.Windows;
 using System.Windows.Controls;
-using Microsoft.Win32;
-using ClosedXML.Excel;
+using WallcretePM.Data;
+using WallcretePM.Services;
 
-namespace PMPaydar;
-
+namespace WallcretePM;
 public partial class MainWindow : Window
 {
-    private long _selectedDeviceId;
-    private long _selectedActivityId;
+    private string _page = "Dashboard";
+    private readonly Dictionary<string,(string Title,string Table,string Description)> _pages = new()
+    {
+        ["Dashboard"]=("داشبورد","Dashboard","نمای کلی وضعیت تجهیزات، دستورکارها و برنامه‌های نگهداری"),
+        ["Equipment"]=("تجهیزات","Equipment","ثبت و مدیریت شناسنامه تجهیزات و ماشین‌آلات"),
+        ["Plans"]=("برنامه‌های PM","PMPlans","تعریف دوره‌های سرویس و چک‌لیست‌های نگهداری"),
+        ["WorkOrders"]=("دستورکارها","WorkOrders","ثبت، پیگیری و تکمیل دستورکارهای PM و تعمیرات"),
+        ["Parts"]=("قطعات یدکی","SpareParts","کنترل موجودی، حداقل موجودی و اطلاعات قطعات"),
+        ["Calendar"]=("تقویم و هشدارها","Calendar","موارد سررسیدشده و برنامه‌های آتی"),
+        ["Reports"]=("گزارش‌ها","Reports","گزارش سوابق سرویس، هزینه‌ها و توقف تجهیزات"),
+        ["Users"]=("کاربران و پیامک","Users","مدیریت کاربران و نقش‌های دسترسی"),
+        ["Settings"]=("تنظیمات و پشتیبان‌گیری","Settings","تنظیمات شرکت و تهیه نسخه پشتیبان از پایگاه داده")
+    };
     public MainWindow()
     {
         InitializeComponent();
-        RecordDate.Text = PersianDate.Today();
-        RefreshAll();
+        DateText.Text = JalaliDate.Today;
+        ShowPage("Dashboard");
     }
-
-    private void RefreshAll()
+    private void Nav_Click(object sender,RoutedEventArgs e) => ShowPage((string)((Button)sender).Tag);
+    private void ShowPage(string page)
     {
-        var devices=Database.Devices();
-        DeviceGrid.ItemsSource=devices;
-        ActivityDevice.ItemsSource=devices;
-        RecordDevice.ItemsSource=devices;
-        if(ActivityDevice.SelectedItem is null && devices.Count>0) ActivityDevice.SelectedIndex=0;
-        if(RecordDevice.SelectedItem is null && devices.Count>0) RecordDevice.SelectedIndex=0;
-        ActivityGrid.ItemsSource=Database.Activities();
-        RecordGrid.ItemsSource=Database.Records(SearchText?.Text);
-        var due=Database.DueItems(); DueGrid.ItemsSource=due;
-        DeviceCount.Text=devices.Count.ToString(); ActivityCount.Text=Database.Activities().Count.ToString(); RecordCount.Text=Database.Records().Count.ToString(); OverdueCount.Text=due.Count(x=>x.DaysRemaining<0).ToString();
+        _page=page; var p=_pages[page]; PageTitle.Text=p.Title; PageDescription.Text=p.Description;
+        bool dataPage = page is "Equipment" or "Plans" or "WorkOrders" or "Parts" or "Users";
+        AddButtonVisibility(dataPage);
+        LoadData();
     }
-
-    private void SaveDevice_Click(object sender,RoutedEventArgs e)
+    private void AddButtonVisibility(bool visible)
     {
-        if(string.IsNullOrWhiteSpace(DeviceName.Text)){MessageBox.Show("نام دستگاه را وارد کنید.");return;}
-        Database.SaveDevice(new(){Id=_selectedDeviceId,Name=DeviceName.Text.Trim(),Code=DeviceCode.Text.Trim(),Location=DeviceLocation.Text.Trim(),Manufacturer=DeviceManufacturer.Text.Trim(),Model=DeviceModel.Text.Trim(),Notes=DeviceNotes.Text.Trim()});
-        ClearDeviceForm();RefreshAll();
+        foreach(var b in ((StackPanel)Navigation).Children.OfType<Button>())
+            if(b.Content?.ToString()=="افزودن" || b.Content?.ToString()=="ویرایش" || b.Content?.ToString()=="حذف")
+                b.Visibility=visible?Visibility.Visible:Visibility.Collapsed;
     }
-    private void DeviceGrid_SelectionChanged(object sender,SelectionChangedEventArgs e)
+    private void LoadData()
     {
-        if(DeviceGrid.SelectedItem is not Device d)return;_selectedDeviceId=d.Id;DeviceName.Text=d.Name;DeviceCode.Text=d.Code;DeviceLocation.Text=d.Location;DeviceManufacturer.Text=d.Manufacturer;DeviceModel.Text=d.Model;DeviceNotes.Text=d.Notes;
-    }
-    private void ClearDevice_Click(object sender,RoutedEventArgs e)=>ClearDeviceForm();
-    private void ClearDeviceForm(){_selectedDeviceId=0;DeviceName.Clear();DeviceCode.Clear();DeviceLocation.Clear();DeviceManufacturer.Clear();DeviceModel.Clear();DeviceNotes.Clear();DeviceGrid.SelectedItem=null;}
-    private void DeleteDevice_Click(object sender,RoutedEventArgs e)
-    {
-        if(DeviceGrid.SelectedItem is not Device d){MessageBox.Show("ابتدا دستگاهی را انتخاب کنید.");return;}
-        if(MessageBox.Show("با حذف دستگاه، فعالیت‌ها و سوابق وابسته نیز حذف می‌شوند. ادامه می‌دهید؟","تأیید حذف",MessageBoxButton.YesNo,MessageBoxImage.Warning)==MessageBoxResult.Yes){Database.DeleteDevice(d.Id);ClearDeviceForm();RefreshAll();}
-    }
-
-    private void SaveActivity_Click(object sender,RoutedEventArgs e)
-    {
-        if(ActivityDevice.SelectedItem is not Device d || string.IsNullOrWhiteSpace(ActivityTitle.Text) || !int.TryParse(ActivityInterval.Text,out var days) || days<1){MessageBox.Show("دستگاه، عنوان فعالیت و فاصله تکرار معتبر (حداقل یک روز) را وارد کنید.");return;}
-        Database.SaveActivity(new(){Id=_selectedActivityId,DeviceId=d.Id,Title=ActivityTitle.Text.Trim(),IntervalDays=days,Instructions=ActivityInstructions.Text.Trim(),IsActive=ActivityActive.IsChecked==true});ClearActivityForm();RefreshAll();
-    }
-    private void ActivityGrid_SelectionChanged(object sender,SelectionChangedEventArgs e)
-    {
-        if(ActivityGrid.SelectedItem is not ActivityDefinition a)return;_selectedActivityId=a.Id;ActivityDevice.SelectedItem=Database.Devices().FirstOrDefault(x=>x.Id==a.DeviceId);ActivityTitle.Text=a.Title;ActivityInterval.Text=a.IntervalDays.ToString();ActivityInstructions.Text=a.Instructions;ActivityActive.IsChecked=a.IsActive;
-    }
-    private void ClearActivity_Click(object sender,RoutedEventArgs e)=>ClearActivityForm();
-    private void ClearActivityForm(){_selectedActivityId=0;ActivityTitle.Clear();ActivityInterval.Clear();ActivityInstructions.Clear();ActivityActive.IsChecked=true;ActivityGrid.SelectedItem=null;}
-    private void DeleteActivity_Click(object sender,RoutedEventArgs e)
-    {
-        if(ActivityGrid.SelectedItem is not ActivityDefinition a){MessageBox.Show("ابتدا فعالیتی را انتخاب کنید.");return;}
-        if(MessageBox.Show("با حذف فعالیت، سوابق مربوط به آن نیز حذف می‌شود. ادامه می‌دهید؟","تأیید حذف",MessageBoxButton.YesNo,MessageBoxImage.Warning)==MessageBoxResult.Yes){Database.DeleteActivity(a.Id);ClearActivityForm();RefreshAll();}
-    }
-
-    private void RecordDevice_SelectionChanged(object sender,SelectionChangedEventArgs e)
-    {
-        if(RecordActivity is null)return;
-        if(RecordDevice.SelectedItem is Device d){RecordActivity.ItemsSource=Database.Activities(d.Id).Where(x=>x.IsActive).ToList();if(RecordActivity.Items.Count>0)RecordActivity.SelectedIndex=0;}
-    }
-    private void SaveRecord_Click(object sender,RoutedEventArgs e)
-    {
-        if(RecordDevice.SelectedItem is not Device d || RecordActivity.SelectedItem is not ActivityDefinition a){MessageBox.Show("برای دستگاه انتخاب‌شده ابتدا فعالیت تعریف کنید.");return;}
-        if(!PersianDate.TryParse(RecordDate.Text,out var date)){MessageBox.Show("تاریخ شمسی معتبر وارد کنید؛ مانند 1405/09/10.");return;}
-        if(date.Date>DateTime.Today.AddDays(1)){MessageBox.Show("تاریخ ثبت نمی‌تواند بیش از یک روز در آینده باشد.");return;}
-        var result=(RecordResult.SelectedItem as ComboBoxItem)?.Content?.ToString()??"انجام شد";
-        Database.AddRecord(new(){DeviceId=d.Id,ActivityId=a.Id,DateIso=PersianDate.ToIso(date),Technician=Technician.Text.Trim(),Description=RecordDescription.Text.Trim(),Result=result});
-        Technician.Clear();RecordDescription.Clear();RecordDate.Text=PersianDate.Today();RefreshAll();MessageBox.Show("سابقه سرویس با موفقیت ثبت شد.");
-    }
-
-    private void Search_Click(object sender,RoutedEventArgs e)=>RecordGrid.ItemsSource=Database.Records(SearchText.Text.Trim());
-    private void Refresh_Click(object sender,RoutedEventArgs e){SearchText.Clear();RefreshAll();}
-    private void DeleteRecord_Click(object sender,RoutedEventArgs e)
-    {
-        if(RecordGrid.SelectedItem is not MaintenanceRecord r){MessageBox.Show("ابتدا یک سابقه را انتخاب کنید.");return;}
-        if(MessageBox.Show("سابقه انتخاب‌شده حذف شود؟","تأیید",MessageBoxButton.YesNo)==MessageBoxResult.Yes){Database.DeleteRecord(r.Id);RefreshAll();}
-    }
-    private void Export_Click(object sender,RoutedEventArgs e)
-    {
-        var dialog=new SaveFileDialog{Filter="Excel Workbook (*.xlsx)|*.xlsx",FileName=$"PM-Paydar-{PersianDate.Today().Replace('/','-')}.xlsx"};
-        if(dialog.ShowDialog()!=true)return;
-        try
+        using var c=Database.Open(); using var cmd=c.CreateCommand();
+        if(_page=="Dashboard")
         {
-            using var book=new XLWorkbook();
-            var records=Database.Records();var sheet=book.Worksheets.Add("سوابق سرویس");
-            string[] headers={"ردیف","دستگاه","فعالیت","تاریخ شمسی","تکنسین","نتیجه","شرح عملیات"};
-            for(int i=0;i<headers.Length;i++)sheet.Cell(1,i+1).Value=headers[i];
-            var row=2;foreach(var r in records){sheet.Cell(row,1).Value=row-1;sheet.Cell(row,2).Value=r.DeviceName;sheet.Cell(row,3).Value=r.ActivityName;sheet.Cell(row,4).Value=r.DatePersian;sheet.Cell(row,5).Value=r.Technician;sheet.Cell(row,6).Value=r.Result;sheet.Cell(row,7).Value=r.Description;row++;}
-            StyleSheet(sheet,headers.Length);
-            var activities=Database.Activities();var plan=book.Worksheets.Add("برنامه سرویس");string[] h2={"دستگاه","فعالیت","فاصله (روز)","آخرین سرویس","موعد بعدی","وضعیت"};for(int i=0;i<h2.Length;i++)plan.Cell(1,i+1).Value=h2[i];
-            row=2;foreach(var x in Database.DueItems()){plan.Cell(row,1).Value=x.Device;plan.Cell(row,2).Value=x.Activity;plan.Cell(row,3).Value=activities.FirstOrDefault(a=>a.Id==x.ActivityId)?.IntervalDays??0;plan.Cell(row,4).Value=x.LastService;plan.Cell(row,5).Value=x.DueDate;plan.Cell(row,6).Value=x.Status;row++;}StyleSheet(plan,h2.Length);
-            book.SaveAs(dialog.FileName);MessageBox.Show("فایل Excel شامل سوابق و برنامه سرویس ایجاد شد.");
+            cmd.CommandText="""
+            SELECT 'تعداد تجهیزات' AS عنوان, COUNT(*) AS مقدار FROM Equipment
+            UNION ALL SELECT 'دستورکارهای باز', COUNT(*) FROM WorkOrders WHERE Status NOT IN ('تکمیل‌شده','لغوشده')
+            UNION ALL SELECT 'دستورکارهای معوق', COUNT(*) FROM WorkOrders WHERE DueDate < date('now') AND Status NOT IN ('تکمیل‌شده','لغوشده')
+            UNION ALL SELECT 'قطعات زیر حداقل موجودی', COUNT(*) FROM SpareParts WHERE Stock < MinStock;
+            """;
         }
-        catch(Exception ex){MessageBox.Show(ex.Message,"خطا در خروجی Excel");}
+        else if(_page=="Calendar")
+        {
+            cmd.CommandText="SELECT Number AS شماره,Type AS نوع,Status AS وضعیت,DueDate AS سررسید,Assignee AS مسئول,Description AS شرح FROM WorkOrders ORDER BY DueDate";
+        }
+        else if(_page=="Reports")
+        {
+            cmd.CommandText="SELECT Number AS شماره,Type AS نوع,Status AS وضعیت,Cost AS هزینه,DowntimeHours AS [ساعت توقف],CompletedDate AS [تاریخ تکمیل] FROM WorkOrders ORDER BY Id DESC";
+        }
+        else if(_page=="Settings")
+        {
+            cmd.CommandText="SELECT 'مسیر پایگاه داده' AS عنوان, $path AS مقدار UNION ALL SELECT 'نسخه', '1.0.0' UNION ALL SELECT 'تاریخ شمسی', $date";
+            cmd.Parameters.AddWithValue("$path",Database.DbPath); cmd.Parameters.AddWithValue("$date",JalaliDate.Today);
+        }
+        else
+        {
+            string table=_pages[_page].Table;
+            cmd.CommandText=$"SELECT * FROM {table} ORDER BY Id DESC";
+        }
+        using var reader=cmd.ExecuteReader(); var dt=new DataTable(); dt.Load(reader); MainGrid.ItemsSource=dt.DefaultView;
     }
-    private static void StyleSheet(IXLWorksheet s,int columns){s.RightToLeft=true;s.Row(1).Style.Font.Bold=true;s.Row(1).Style.Fill.BackgroundColor=XLColor.FromHtml("#D6A84F");s.SheetView.FreezeRows(1);s.Columns(1,columns).AdjustToContents();}
-    private void Backup_Click(object sender,RoutedEventArgs e)
+    private void Refresh_Click(object s,RoutedEventArgs e)=>LoadData();
+    private void Add_Click(object s,RoutedEventArgs e)
     {
-        var dialog=new SaveFileDialog{Filter="SQLite Database (*.db)|*.db",FileName=$"PM-Paydar-Backup-{PersianDate.Today().Replace('/','-')}.db"};if(dialog.ShowDialog()!=true)return;
-        try{Database.Backup(dialog.FileName);MessageBox.Show("نسخه پشتیبان با موفقیت ذخیره شد.");}catch(Exception ex){MessageBox.Show(ex.Message,"خطا در پشتیبان‌گیری");}
+        if(_page=="Equipment") EditRecord(null);
+        else MessageBox.Show("فرم اختصاصی این بخش در مرحله بعد تکمیل می‌شود. ساختار پایگاه داده این بخش ایجاد شده است.","والکریت PM");
+    }
+    private void Edit_Click(object s,RoutedEventArgs e)
+    {
+        if(MainGrid.SelectedItem is not DataRowView row){MessageBox.Show("ابتدا یک ردیف انتخاب کنید.");return;}
+        if(_page=="Equipment") EditRecord(Convert.ToInt64(row["Id"]));
+        else MessageBox.Show("ویرایش این بخش در مرحله تکمیل فرم‌های اختصاصی انجام می‌شود.");
+    }
+    private void Delete_Click(object s,RoutedEventArgs e)
+    {
+        if(_page!="Equipment" || MainGrid.SelectedItem is not DataRowView row){MessageBox.Show("برای حذف، یک تجهیز را انتخاب کنید.");return;}
+        if(MessageBox.Show("آیا از حذف تجهیز انتخاب‌شده مطمئن هستید؟","تأیید حذف",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
+        using var c=Database.Open(); using var cmd=c.CreateCommand(); cmd.CommandText="DELETE FROM Equipment WHERE Id=$id";cmd.Parameters.AddWithValue("$id",row["Id"]);cmd.ExecuteNonQuery();LoadData();
+    }
+    private void EditRecord(long? id)
+    {
+        var dlg=new EquipmentDialog(id); dlg.Owner=this;
+        if(dlg.ShowDialog()==true)
+        {
+            using var c=Database.Open(); using var cmd=c.CreateCommand();
+            if(id is null) cmd.CommandText="INSERT INTO Equipment(Code,Name,Category,Location,Criticality,Status,InstallDate,Model,SerialNumber,Description,CreatedAt) VALUES($code,$name,$cat,$loc,$crit,$status,$date,$model,$serial,$desc,$created)";
+            else cmd.CommandText="UPDATE Equipment SET Code=$code,Name=$name,Category=$cat,Location=$loc,Criticality=$crit,Status=$status,InstallDate=$date,Model=$model,SerialNumber=$serial,Description=$desc WHERE Id=$id";
+            cmd.Parameters.AddWithValue("$code",dlg.Code);cmd.Parameters.AddWithValue("$name",dlg.EquipmentName);
+            cmd.Parameters.AddWithValue("$cat",dlg.Category);cmd.Parameters.AddWithValue("$loc",dlg.Location);
+            cmd.Parameters.AddWithValue("$crit",dlg.Criticality);cmd.Parameters.AddWithValue("$status",dlg.Status);
+            cmd.Parameters.AddWithValue("$date",dlg.InstallDate);cmd.Parameters.AddWithValue("$model",dlg.Model);
+            cmd.Parameters.AddWithValue("$serial",dlg.Serial);cmd.Parameters.AddWithValue("$desc",dlg.Description);
+            if(id is null)cmd.Parameters.AddWithValue("$created",DateTime.Now.ToString("s"));else cmd.Parameters.AddWithValue("$id",id);
+            cmd.ExecuteNonQuery();LoadData();
+        }
     }
 }
