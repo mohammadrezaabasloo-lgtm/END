@@ -33,6 +33,7 @@ public partial class MainWindow : Window
         _page=page; var p=_pages[page]; PageTitle.Text=p.Title; PageDescription.Text=p.Description;
         bool dataPage = page is "Equipment" or "Plans" or "WorkOrders" or "Parts" or "Users";
         AddButtonVisibility(dataPage);
+        GenerateButton.Visibility = page == "Plans" ? Visibility.Visible : Visibility.Collapsed;
         LoadData();
     }
     private void AddButtonVisibility(bool visible)
@@ -66,6 +67,14 @@ public partial class MainWindow : Window
             cmd.CommandText="SELECT 'مسیر پایگاه داده' AS عنوان, $path AS مقدار UNION ALL SELECT 'نسخه', '1.0.0' UNION ALL SELECT 'تاریخ شمسی', $date";
             cmd.Parameters.AddWithValue("$path",Database.DbPath); cmd.Parameters.AddWithValue("$date",JalaliDate.Today);
         }
+        else if(_page=="Plans")
+        {
+            cmd.CommandText="SELECT p.Id AS Id,e.Code AS [کد تجهیز],e.Name AS [تجهیز],p.Title AS [عنوان برنامه],p.IntervalType AS [تناوب],p.IntervalDays AS [فاصله روز],p.Assignee AS [مسئول],p.LastDone AS [آخرین انجام],p.NextDue AS [سررسید بعدی],CASE p.IsActive WHEN 1 THEN 'فعال' ELSE 'غیرفعال' END AS [وضعیت] FROM PMPlans p LEFT JOIN Equipment e ON e.Id=p.EquipmentId ORDER BY p.Id DESC";
+        }
+        else if(_page=="WorkOrders")
+        {
+            cmd.CommandText="SELECT w.Id AS Id,w.Number AS [شماره دستورکار],e.Code AS [کد تجهیز],e.Name AS [تجهیز],w.Type AS [نوع],w.Priority AS [اولویت],w.Status AS [وضعیت],w.Assignee AS [مسئول],w.DueDate AS [سررسید],w.CompletedDate AS [تاریخ تکمیل],w.Cost AS [هزینه],w.DowntimeHours AS [ساعت توقف],w.Description AS [شرح] FROM WorkOrders w LEFT JOIN Equipment e ON e.Id=w.EquipmentId ORDER BY w.Id DESC";
+        }
         else
         {
             string table=_pages[_page].Table;
@@ -77,20 +86,63 @@ public partial class MainWindow : Window
     private void Add_Click(object s,RoutedEventArgs e)
     {
         if(_page=="Equipment") EditRecord(null);
-        else MessageBox.Show("فرم اختصاصی این بخش در مرحله بعد تکمیل می‌شود. ساختار پایگاه داده این بخش ایجاد شده است.","والکریت PM");
+        else if(_page=="Plans") EditPlan(null);
+        else if(_page=="WorkOrders") EditWorkOrder(null);
+        else MessageBox.Show("فرم این بخش در مرحله بعد تکمیل می‌شود.","والکریت PM");
     }
     private void Edit_Click(object s,RoutedEventArgs e)
     {
         if(MainGrid.SelectedItem is not DataRowView row){MessageBox.Show("ابتدا یک ردیف انتخاب کنید.");return;}
         if(_page=="Equipment") EditRecord(Convert.ToInt64(row["Id"]));
-        else MessageBox.Show("ویرایش این بخش در مرحله تکمیل فرم‌های اختصاصی انجام می‌شود.");
+        else if(_page=="Plans") EditPlan(Convert.ToInt64(row["Id"]));
+        else if(_page=="WorkOrders") EditWorkOrder(Convert.ToInt64(row["Id"]));
+        else MessageBox.Show("ویرایش این بخش در مرحله بعد تکمیل می‌شود.");
     }
     private void Delete_Click(object s,RoutedEventArgs e)
     {
-        if(_page!="Equipment" || MainGrid.SelectedItem is not DataRowView row){MessageBox.Show("برای حذف، یک تجهیز را انتخاب کنید.");return;}
-        if(MessageBox.Show("آیا از حذف تجهیز انتخاب‌شده مطمئن هستید؟","تأیید حذف",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
-        using var c=Database.Open(); using var cmd=c.CreateCommand(); cmd.CommandText="DELETE FROM Equipment WHERE Id=$id";cmd.Parameters.AddWithValue("$id",row["Id"]);cmd.ExecuteNonQuery();LoadData();
+        if(MainGrid.SelectedItem is not DataRowView row || !_pages.ContainsKey(_page) || !(_page is "Equipment" or "Plans" or "WorkOrders")) { MessageBox.Show("ابتدا یک ردیف قابل حذف انتخاب کنید."); return; }
+        if(MessageBox.Show("آیا از حذف رکورد انتخاب‌شده مطمئن هستید؟","تأیید حذف",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
+        using var c=Database.Open(); using var cmd=c.CreateCommand();
+        cmd.CommandText=_page switch { "Equipment"=>"DELETE FROM Equipment WHERE Id=$id", "Plans"=>"DELETE FROM PMPlans WHERE Id=$id", _=>"DELETE FROM WorkOrders WHERE Id=$id" };
+        cmd.Parameters.AddWithValue("$id",row["Id"]); try { cmd.ExecuteNonQuery(); } catch(SqliteException ex) { MessageBox.Show("این رکورد به سوابق دیگر متصل است و حذف نشد.\n"+ex.Message); } LoadData();
     }
+    private void EditPlan(long? id)
+    {
+        var dlg=new RecordDialog("Plan",id){Owner=this}; if(dlg.ShowDialog()!=true)return;
+        var v=dlg.Values; if(dlg.EquipmentId<=0 || string.IsNullOrWhiteSpace(v.GetValueOrDefault("Title"))) { MessageBox.Show("انتخاب تجهیز و واردکردن عنوان برنامه الزامی است."); return; }
+        if(!int.TryParse(v.GetValueOrDefault("IntervalDays"),out var days) || days<1) { MessageBox.Show("فاصله دوره باید عدد صحیح مثبت باشد."); return; }
+        using var c=Database.Open(); using var cmd=c.CreateCommand();
+        cmd.CommandText=id is null ? "INSERT INTO PMPlans(EquipmentId,Title,IntervalType,IntervalDays,Assignee,LastDone,NextDue,Instructions,Checklist,IsActive) VALUES($eq,$title,$type,$days,$assignee,$last,$next,$instructions,$checklist,$active)" : "UPDATE PMPlans SET EquipmentId=$eq,Title=$title,IntervalType=$type,IntervalDays=$days,Assignee=$assignee,LastDone=$last,NextDue=$next,Instructions=$instructions,Checklist=$checklist,IsActive=$active WHERE Id=$id";
+        Bind(cmd,"$eq",dlg.EquipmentId); Bind(cmd,"$title",v.GetValueOrDefault("Title")); Bind(cmd,"$type",v.GetValueOrDefault("IntervalType")); Bind(cmd,"$days",days); Bind(cmd,"$assignee",v.GetValueOrDefault("Assignee")); Bind(cmd,"$last",v.GetValueOrDefault("LastDone")); Bind(cmd,"$next",v.GetValueOrDefault("NextDue")); Bind(cmd,"$instructions",v.GetValueOrDefault("Instructions")); Bind(cmd,"$checklist",v.GetValueOrDefault("Checklist")); Bind(cmd,"$active",v.GetValueOrDefault("IsActive")=="فعال"?1:0); if(id.HasValue)Bind(cmd,"$id",id.Value);
+        try { cmd.ExecuteNonQuery(); LoadData(); } catch(Exception ex) { MessageBox.Show("ذخیره برنامه انجام نشد: "+ex.Message); }
+    }
+    private void EditWorkOrder(long? id)
+    {
+        var dlg=new RecordDialog("WorkOrder",id){Owner=this}; if(dlg.ShowDialog()!=true)return;
+        var v=dlg.Values; if(dlg.EquipmentId<=0) { MessageBox.Show("انتخاب تجهیز الزامی است."); return; }
+        if(!double.TryParse(v.GetValueOrDefault("Cost"),System.Globalization.NumberStyles.Any,System.Globalization.CultureInfo.InvariantCulture,out var cost) || cost<0 || !double.TryParse(v.GetValueOrDefault("DowntimeHours"),System.Globalization.NumberStyles.Any,System.Globalization.CultureInfo.InvariantCulture,out var downtime) || downtime<0) { MessageBox.Show("هزینه و مدت توقف باید عدد معتبر و غیرمنفی باشند."); return; }
+        using var c=Database.Open(); using var cmd=c.CreateCommand();
+        if(id is null) { cmd.CommandText="INSERT INTO WorkOrders(Number,EquipmentId,Type,Priority,Status,Assignee,DueDate,Cost,DowntimeHours,Description,CreatedAt) VALUES($number,$eq,$type,$priority,$status,$assignee,$due,$cost,$down,$desc,$created)"; Bind(cmd,"$number","WO-"+DateTime.Now.ToString("yyyyMMddHHmmssfff")); Bind(cmd,"$created",DateTime.Now.ToString("s")); }
+        else { cmd.CommandText="UPDATE WorkOrders SET EquipmentId=$eq,Type=$type,Priority=$priority,Status=$status,Assignee=$assignee,DueDate=$due,Cost=$cost,DowntimeHours=$down,Description=$desc,CompletedDate=CASE WHEN $status='تکمیل‌شده' THEN date('now') ELSE NULL END WHERE Id=$id"; Bind(cmd,"$id",id.Value); }
+        Bind(cmd,"$eq",dlg.EquipmentId); Bind(cmd,"$type",v.GetValueOrDefault("Type")); Bind(cmd,"$priority",v.GetValueOrDefault("Priority")); Bind(cmd,"$status",v.GetValueOrDefault("Status")); Bind(cmd,"$assignee",v.GetValueOrDefault("Assignee")); Bind(cmd,"$due",v.GetValueOrDefault("DueDate")); Bind(cmd,"$cost",cost); Bind(cmd,"$down",downtime); Bind(cmd,"$desc",v.GetValueOrDefault("Description"));
+        try { cmd.ExecuteNonQuery(); if(v.GetValueOrDefault("Status")=="تکمیل‌شده") { long completedId=id ?? Convert.ToInt64(new SqliteCommand("SELECT last_insert_rowid()",c).ExecuteScalar()); CompleteLinkedPlan(c,completedId); } LoadData(); } catch(Exception ex) { MessageBox.Show("ذخیره دستورکار انجام نشد: "+ex.Message); }
+    }
+    private void Generate_Click(object sender,RoutedEventArgs e)
+    {
+        if(MainGrid.SelectedItem is not DataRowView row) { MessageBox.Show("ابتدا برنامه PM موردنظر را انتخاب کنید."); return; }
+        long planId=Convert.ToInt64(row["Id"]); using var c=Database.Open(); using var cmd=c.CreateCommand(); cmd.CommandText="SELECT EquipmentId,Title,Assignee,NextDue,Instructions,Checklist,IsActive FROM PMPlans WHERE Id=$id"; cmd.Parameters.AddWithValue("$id",planId);
+        using var r=cmd.ExecuteReader(); if(!r.Read())return; if(Convert.ToInt32(r["IsActive"])==0){MessageBox.Show("این برنامه غیرفعال است.");return;}
+        var eq=Convert.ToInt64(r["EquipmentId"]); var title=r["Title"].ToString()??"سرویس دوره‌ای"; var assignee=r["Assignee"].ToString()??""; var due=r["NextDue"].ToString()??DateTime.Today.ToString("yyyy-MM-dd"); var desc=(r["Instructions"].ToString()??"")+"\\n"+(r["Checklist"].ToString()??""); r.Close();
+        using var ins=c.CreateCommand(); ins.CommandText="INSERT INTO WorkOrders(Number,EquipmentId,PlanId,Type,Priority,Status,Assignee,DueDate,Description,CreatedAt) VALUES($number,$eq,$plan,'PM','متوسط','جدید',$assignee,$due,$desc,$created)";
+        Bind(ins,"$number","WO-"+DateTime.Now.ToString("yyyyMMddHHmmssfff")); Bind(ins,"$eq",eq); Bind(ins,"$plan",planId); Bind(ins,"$assignee",assignee); Bind(ins,"$due",due); Bind(ins,"$desc",desc); Bind(ins,"$created",DateTime.Now.ToString("s")); ins.ExecuteNonQuery();
+        MessageBox.Show("دستورکار با موفقیت ایجاد شد."); ShowPage("WorkOrders");
+    }
+    private static void CompleteLinkedPlan(SqliteConnection c,long? workOrderId)
+    {
+        if(!workOrderId.HasValue)return; using var q=c.CreateCommand(); q.CommandText="SELECT PlanId,CompletedDate FROM WorkOrders WHERE Id=$id"; q.Parameters.AddWithValue("$id",workOrderId.Value); using var r=q.ExecuteReader(); if(!r.Read() || r.IsDBNull(0))return; var planId=r.GetInt64(0); var completed=r.IsDBNull(1)?DateTime.Today.ToString("yyyy-MM-dd"):r.GetString(1); r.Close();
+        using var u=c.CreateCommand(); u.CommandText="UPDATE PMPlans SET LastDone=$done,NextDue=date($done,'+' || IntervalDays || ' days') WHERE Id=$id"; Bind(u,"$done",completed); Bind(u,"$id",planId); u.ExecuteNonQuery();
+    }
+    private static void Bind(SqliteCommand cmd,string name,object? value)=>cmd.Parameters.AddWithValue(name,value??"");
     private void EditRecord(long? id)
     {
         var dlg=new EquipmentDialog(id); dlg.Owner=this;
