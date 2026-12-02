@@ -1,0 +1,16 @@
+<Window x:Class="WallcretePM.EquipmentDialog" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="شناسنامه تجهیز" Width="560" Height="650" WindowStartupLocation="CenterOwner" ResizeMode="NoResize" FlowDirection="RightToLeft" Background="#F3F6FA">
+ <ScrollViewer VerticalScrollBarVisibility="Auto"><StackPanel Margin="22">
+  <TextBlock Text="اطلاعات تجهیز" FontSize="22" FontWeight="Bold" Margin="0,0,0,14"/>
+  <TextBlock Text="کد تجهیز"/><TextBox x:Name="CodeBox" Margin="0,3,0,8" Padding="8"/>
+  <TextBlock Text="نام تجهیز"/><TextBox x:Name="NameBox" Margin="0,3,0,8" Padding="8"/>
+  <TextBlock Text="دسته‌بندی"/><TextBox x:Name="CategoryBox" Margin="0,3,0,8" Padding="8"/>
+  <TextBlock Text="محل استقرار"/><TextBox x:Name="LocationBox" Margin="0,3,0,8" Padding="8"/>
+  <TextBlock Text="اهمیت"/><ComboBox x:Name="CriticalityBox" Margin="0,3,0,8" Padding="7"><ComboBoxItem Content="عادی"/><ComboBoxItem Content="مهم"/><ComboBoxItem Content="بحرانی"/></ComboBox>
+  <TextBlock Text="وضعیت"/><ComboBox x:Name="StatusBox" Margin="0,3,0,8" Padding="7"><ComboBoxItem Content="فعال"/><ComboBoxItem Content="متوقف"/><ComboBoxItem Content="خارج از سرویس"/></ComboBox>
+  <TextBlock Text="تاریخ نصب (شمسی)"/><Grid x:Name="DateHost" Margin="0,3,0,8"/>
+  <TextBlock Text="مدل"/><TextBox x:Name="ModelBox" Margin="0,3,0,8" Padding="8"/>
+  <TextBlock Text="شماره سریال"/><TextBox x:Name="SerialBox" Margin="0,3,0,8" Padding="8"/>
+  <TextBlock Text="شرح"/><TextBox x:Name="DescriptionBox" Margin="0,3,0,12" Padding="8" Height="65" AcceptsReturn="True" TextWrapping="Wrap"/>
+  <StackPanel Orientation="Horizontal" HorizontalAlignment="Left"><Button Content="ذخیره" Click="Save_Click"/><Button Content="انصراف" Background="#64748B" Click="Cancel_Click"/></StackPanel>
+ </StackPanel></ScrollViewer>
+</Window>
