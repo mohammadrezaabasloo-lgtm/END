@@ -45,6 +45,11 @@ public static class Database
         CREATE TABLE IF NOT EXISTS AppSettings(Key TEXT PRIMARY KEY, Value TEXT);
         CREATE TABLE IF NOT EXISTS AuditLog(Id INTEGER PRIMARY KEY AUTOINCREMENT, UserName TEXT, Action TEXT, Entity TEXT, EntityId INTEGER, At TEXT);
         CREATE TABLE IF NOT EXISTS SmsLog(Id INTEGER PRIMARY KEY AUTOINCREMENT, CreatedAt TEXT NOT NULL, Receptor TEXT NOT NULL, Message TEXT NOT NULL, Category TEXT, Status TEXT NOT NULL, ProviderMessageId TEXT, ProviderResponse TEXT, ReferenceKey TEXT UNIQUE);
+        CREATE TABLE IF NOT EXISTS PMGenerationLog(
+          Id INTEGER PRIMARY KEY AUTOINCREMENT, PlanId INTEGER NOT NULL, DueDate TEXT NOT NULL,
+          WorkOrderId INTEGER NOT NULL, GeneratedAt TEXT NOT NULL,
+          UNIQUE(PlanId,DueDate),
+          FOREIGN KEY(PlanId) REFERENCES PMPlans(Id), FOREIGN KEY(WorkOrderId) REFERENCES WorkOrders(Id));
         """;
         cmd.ExecuteNonQuery();
         using var count = c.CreateCommand(); count.CommandText = "SELECT COUNT(*) FROM Users";

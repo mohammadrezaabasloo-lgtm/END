@@ -6,6 +6,7 @@ using System.Windows.Media;
 using Microsoft.Win32;
 using ClosedXML.Excel;
 using System.Globalization;
+using System.Windows.Threading;
 using WallcretePM.Data;
 using WallcretePM.Services;
 using System.Globalization;
@@ -18,6 +19,8 @@ public partial class MainWindow : Window
     private DataTable? _reportTable;
     private JalaliDateField _reportFrom = null!;
     private JalaliDateField _reportTo = null!;
+    private readonly DispatcherTimer _pmAutomationTimer = new() { Interval = TimeSpan.FromHours(6) };
+    private bool _pmAutomationRunning;
     private readonly Dictionary<string,(string Title,string Table,string Description)> _pages = new()
     {
         ["Dashboard"]=("داشبورد","Dashboard","نمای کلی وضعیت تجهیزات، دستورکارها و برنامه‌های نگهداری"),
@@ -41,7 +44,38 @@ public partial class MainWindow : Window
         UserStatusText.Text = $"{_currentUser.FullName}  |  {_currentUser.Role}";
         ApplyRolePermissions();
         ShowPage("Dashboard");
+        _pmAutomationTimer.Tick += async (_, _) => await RunAutomaticPmGenerationAsync(false);
+        _pmAutomationTimer.Start();
+        Loaded += async (_, _) => await RunAutomaticPmGenerationAsync(true);
+        Closed += (_, _) => _pmAutomationTimer.Stop();
     }
+    private async Task RunAutomaticPmGenerationAsync(bool showStartupNotice)
+    {
+        if (_pmAutomationRunning) return;
+        _pmAutomationRunning = true;
+        try
+        {
+            var result = await Task.Run(() => PmAutomationService.GenerateDueWorkOrders());
+            var stamp = JalaliDate.Today + " " + DateTime.Now.ToString("HH:mm");
+            if (result.Created > 0)
+            {
+                AutomationStatusText.Text = $"زمان‌بندی PM | {result.Created} دستورکار خودکار ایجاد شد | آخرین بررسی: {stamp}";
+                if (_page == "WorkOrders" || _page == "Dashboard" || _page == "Calendar") LoadData();
+                if (showStartupNotice)
+                    MessageBox.Show($"{result.Created} دستورکار PM بر اساس برنامه‌های سررسیدشده به‌صورت خودکار ایجاد شد.", "زمان‌بندی خودکار والکریت PM", MessageBoxButton.OK, MessageBoxImage.Information);
+            }
+            else
+                AutomationStatusText.Text = $"زمان‌بندی خودکار PM فعال است | آخرین بررسی: {stamp}";
+            if (result.InvalidPlans > 0)
+                AutomationStatusText.Text += $" | تاریخ نامعتبر: {result.InvalidPlans}";
+        }
+        catch (Exception ex)
+        {
+            AutomationStatusText.Text = "خطا در اجرای زمان‌بندی PM: " + ex.Message;
+        }
+        finally { _pmAutomationRunning = false; }
+    }
+
     private void Nav_Click(object sender,RoutedEventArgs e) => ShowPage((string)((Button)sender).Tag);
     private void ShowPage(string page)
     {
@@ -118,7 +152,7 @@ public partial class MainWindow : Window
         }
         else if(_page=="Settings")
         {
-            cmd.CommandText="SELECT 'مسیر پایگاه داده' AS عنوان, $path AS مقدار UNION ALL SELECT 'نسخه', '1.8.0' UNION ALL SELECT 'تاریخ شمسی', $date";
+            cmd.CommandText="SELECT 'مسیر پایگاه داده' AS عنوان, $path AS مقدار UNION ALL SELECT 'نسخه', '1.9.0' UNION ALL SELECT 'تاریخ شمسی', $date";
             cmd.Parameters.AddWithValue("$path",Database.DbPath); cmd.Parameters.AddWithValue("$date",JalaliDate.Today);
         }
         else if(_page=="Plans")
