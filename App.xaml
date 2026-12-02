@@ -1,21 +1,63 @@
 <Application x:Class="WallcretePM.App"
  xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
- xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
->
+ xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
  <Application.Resources>
   <SolidColorBrush x:Key="Navy" Color="#172B4D"/>
   <SolidColorBrush x:Key="Blue" Color="#2563EB"/>
   <SolidColorBrush x:Key="Canvas" Color="#F3F6FA"/>
-  <Style TargetType="Button">
-   <Setter Property="Padding" Value="14,9"/><Setter Property="Margin" Value="4"/>
-   <Setter Property="Foreground" Value="White"/><Setter Property="Background" Value="#2563EB"/>
-   <Setter Property="BorderThickness" Value="0"/><Setter Property="Cursor" Value="Hand"/>
+
+  <!-- فونت پایه برنامه: B Nazanin؛ عنوان‌های پررنگ با B Koodak -->
+  <Style TargetType="{x:Type Window}">
+   <Setter Property="FontFamily" Value="B Nazanin"/>
+   <Setter Property="FontSize" Value="14"/>
   </Style>
-  <Style TargetType="DataGrid">
-   <Setter Property="AutoGenerateColumns" Value="True"/><Setter Property="CanUserAddRows" Value="False"/>
-   <Setter Property="IsReadOnly" Value="True"/><Setter Property="HeadersVisibility" Value="Column"/>
-   <Setter Property="GridLinesVisibility" Value="Horizontal"/><Setter Property="RowHeight" Value="36"/>
+  <Style TargetType="{x:Type TextBlock}">
+   <Setter Property="FontFamily" Value="B Nazanin"/>
+   <Style.Triggers>
+    <Trigger Property="FontWeight" Value="Bold">
+     <Setter Property="FontFamily" Value="B Koodak"/>
+    </Trigger>
+    <Trigger Property="FontWeight" Value="SemiBold">
+     <Setter Property="FontFamily" Value="B Koodak"/>
+    </Trigger>
+   </Style.Triggers>
+  </Style>
+  <Style TargetType="{x:Type Button}">
+   <Setter Property="FontFamily" Value="B Nazanin"/>
+   <Setter Property="FontSize" Value="14"/>
+   <Setter Property="Padding" Value="14,9"/>
+   <Setter Property="Margin" Value="4"/>
+   <Setter Property="Foreground" Value="White"/>
+   <Setter Property="Background" Value="#2563EB"/>
+   <Setter Property="BorderThickness" Value="0"/>
+   <Setter Property="Cursor" Value="Hand"/>
+  </Style>
+  <Style TargetType="{x:Type TextBox}">
+   <Setter Property="FontFamily" Value="B Nazanin"/>
+   <Setter Property="FontSize" Value="14"/>
+  </Style>
+  <Style TargetType="{x:Type PasswordBox}">
+   <Setter Property="FontFamily" Value="B Nazanin"/>
+   <Setter Property="FontSize" Value="14"/>
+  </Style>
+  <Style TargetType="{x:Type ComboBox}">
+   <Setter Property="FontFamily" Value="B Nazanin"/>
+   <Setter Property="FontSize" Value="14"/>
+  </Style>
+  <Style TargetType="{x:Type DataGrid}">
+   <Setter Property="FontFamily" Value="B Nazanin"/>
+   <Setter Property="FontSize" Value="13"/>
+   <Setter Property="AutoGenerateColumns" Value="True"/>
+   <Setter Property="CanUserAddRows" Value="False"/>
+   <Setter Property="IsReadOnly" Value="True"/>
+   <Setter Property="HeadersVisibility" Value="Column"/>
+   <Setter Property="GridLinesVisibility" Value="Horizontal"/>
+   <Setter Property="RowHeight" Value="36"/>
    <Setter Property="Margin" Value="0,12,0,0"/>
+  </Style>
+  <Style TargetType="{x:Type DataGridColumnHeader}">
+   <Setter Property="FontFamily" Value="B Koodak"/>
+   <Setter Property="FontSize" Value="13"/>
   </Style>
  </Application.Resources>
 </Application>
