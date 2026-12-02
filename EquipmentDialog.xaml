@@ -7,7 +7,7 @@
   <TextBlock Text="محل استقرار"/><TextBox x:Name="LocationBox" Margin="0,3,0,8" Padding="8"/>
   <TextBlock Text="اهمیت"/><ComboBox x:Name="CriticalityBox" Margin="0,3,0,8" Padding="7"><ComboBoxItem Content="عادی"/><ComboBoxItem Content="مهم"/><ComboBoxItem Content="بحرانی"/></ComboBox>
   <TextBlock Text="وضعیت"/><ComboBox x:Name="StatusBox" Margin="0,3,0,8" Padding="7"><ComboBoxItem Content="فعال"/><ComboBoxItem Content="متوقف"/><ComboBoxItem Content="خارج از سرویس"/></ComboBox>
-  <TextBlock Text="تاریخ نصب (شمسی)"/><TextBox x:Name="DateBox" Margin="0,3,0,8" Padding="8"/>
+  <TextBlock Text="تاریخ نصب (شمسی)"/><Grid x:Name="DateHost" Margin="0,3,0,8"/>
   <TextBlock Text="مدل"/><TextBox x:Name="ModelBox" Margin="0,3,0,8" Padding="8"/>
   <TextBlock Text="شماره سریال"/><TextBox x:Name="SerialBox" Margin="0,3,0,8" Padding="8"/>
   <TextBlock Text="شرح"/><TextBox x:Name="DescriptionBox" Margin="0,3,0,12" Padding="8" Height="65" AcceptsReturn="True" TextWrapping="Wrap"/>

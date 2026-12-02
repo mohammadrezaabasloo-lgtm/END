@@ -31,15 +31,15 @@ public sealed class RecordDialog : Window
         if (kind == "Plan")
         {
             AddText(panel,"Title","عنوان برنامه *"); AddCombo(panel,"IntervalType","تناوب",new[]{"روزانه","هفتگی","ماهانه","فصلی","شش‌ماهه","سالانه","دوره دلخواه"},"ماهانه");
-            AddText(panel,"IntervalDays","فاصله به روز", "30"); AddText(panel,"Assignee","مسئول اجرا"); AddText(panel,"LastDone","آخرین انجام (YYYY-MM-DD)");
-            AddText(panel,"NextDue","سررسید بعدی (YYYY-MM-DD)",DateTime.Today.AddMonths(1).ToString("yyyy-MM-dd")); AddText(panel,"Instructions","دستورالعمل اجرا"); AddText(panel,"Checklist","چک‌لیست (هر مورد در یک خط)", multiline:true);
+            AddText(panel,"IntervalDays","فاصله به روز", "30"); AddText(panel,"Assignee","مسئول اجرا"); AddDate(panel,"LastDone","آخرین انجام");
+            AddDate(panel,"NextDue","سررسید بعدی",DateTime.Today.AddMonths(1).ToString("yyyy-MM-dd")); AddText(panel,"Instructions","دستورالعمل اجرا"); AddText(panel,"Checklist","چک‌لیست (هر مورد در یک خط)", multiline:true);
             AddCombo(panel,"IsActive","وضعیت",new[]{"فعال","غیرفعال"},"فعال");
         }
         else
         {
             AddCombo(panel,"Type","نوع دستورکار",new[]{"PM","تعمیراتی","اضطراری","بازرسی"},"PM"); AddCombo(panel,"Priority","اولویت",new[]{"عادی","متوسط","بالا","بحرانی"},"متوسط");
             AddCombo(panel,"Status","وضعیت",new[]{"جدید","در حال انجام","در انتظار قطعه","تکمیل‌شده","لغوشده"},"جدید");
-            AddText(panel,"Assignee","مسئول اجرا"); AddText(panel,"DueDate","تاریخ سررسید (YYYY-MM-DD)",DateTime.Today.ToString("yyyy-MM-dd"));
+            AddText(panel,"Assignee","مسئول اجرا"); AddDate(panel,"DueDate","تاریخ سررسید",DateTime.Today.ToString("yyyy-MM-dd"));
             AddText(panel,"Cost","هزینه", "0"); AddText(panel,"DowntimeHours","مدت توقف (ساعت)","0"); AddText(panel,"Description","شرح عملیات",multiline:true);
         }
         Content = root;
@@ -57,13 +57,18 @@ public sealed class RecordDialog : Window
         var t=new TextBox{Text=value,Padding=new Thickness(8),MinHeight=32,AcceptsReturn=multiline,TextWrapping=TextWrapping.Wrap,VerticalScrollBarVisibility=multiline?ScrollBarVisibility.Auto:ScrollBarVisibility.Disabled,Height=multiline?85:32};
         panel.Children.Add(t); _fields[key]=t;
     }
+    private void AddDate(Panel panel,string key,string label,string value="")
+    {
+        panel.Children.Add(new TextBlock{Text=label,Margin=new Thickness(2,8,2,3),Foreground=new SolidColorBrush(Color.FromRgb(45,62,82)),FontWeight=FontWeights.SemiBold});
+        var date=new JalaliDateField(value); panel.Children.Add(date); _fields[key]=date;
+    }
     private void AddCombo(Panel panel,string key,string label,IEnumerable<string> options,string selected)
     {
         panel.Children.Add(new TextBlock{Text=label,Margin=new Thickness(2,8,2,3),Foreground=new SolidColorBrush(Color.FromRgb(45,62,82)),FontWeight=FontWeights.SemiBold});
         var combo=new ComboBox{ItemsSource=options,Padding=new Thickness(6),MinHeight=32,SelectedItem=selected}; if(key=="EquipmentId" && combo.Items.Count>0) combo.SelectedIndex=0;
         panel.Children.Add(combo); _fields[key]=combo;
     }
-    private static string GetValue(Control c) => c switch { TextBox t=>t.Text.Trim(), ComboBox b=>b.SelectedItem?.ToString()??"", _=>"" };
+    private static string GetValue(Control c) => c switch { TextBox t=>t.Text.Trim(), ComboBox b=>b.SelectedItem?.ToString()??"", JalaliDateField d=>d.IsoValue, _=>"" };
     private void LoadExisting()
     {
         using var c=Database.Open(); using var cmd=c.CreateCommand(); cmd.CommandText=_kind=="Plan"?"SELECT * FROM PMPlans WHERE Id=$id":"SELECT * FROM WorkOrders WHERE Id=$id"; cmd.Parameters.AddWithValue("$id",_id);
@@ -75,6 +80,7 @@ public sealed class RecordDialog : Window
             else if(key=="IsActive") value=Convert.ToInt32(r[dbKey])==1?"فعال":"غیرفعال";
             else if(r.GetOrdinal(dbKey)>=0 && !r.IsDBNull(r.GetOrdinal(dbKey))) value=r[dbKey].ToString()??"";
             if(_fields[key] is TextBox t) t.Text=value;
+            if(_fields[key] is JalaliDateField date) date.IsoValue=value;
             if(_fields[key] is ComboBox b && b.Items.Contains(value)) b.SelectedItem=value;
         }
     }

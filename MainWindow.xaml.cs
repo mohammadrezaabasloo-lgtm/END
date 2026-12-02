@@ -13,6 +13,8 @@ public partial class MainWindow : Window
 {
     private string _page = "Dashboard";
     private DataTable? _reportTable;
+    private readonly JalaliDateField _reportFrom = new();
+    private readonly JalaliDateField _reportTo = new();
     private readonly Dictionary<string,(string Title,string Table,string Description)> _pages = new()
     {
         ["Dashboard"]=("داشبورد","Dashboard","نمای کلی وضعیت تجهیزات، دستورکارها و برنامه‌های نگهداری"),
@@ -28,6 +30,7 @@ public partial class MainWindow : Window
     public MainWindow()
     {
         InitializeComponent();
+        ReportFromHost.Children.Add(_reportFrom); ReportToHost.Children.Add(_reportTo);
         DateText.Text = JalaliDate.Today;
         ShowPage("Dashboard");
     }
@@ -63,7 +66,14 @@ public partial class MainWindow : Window
         }
         else if(_page=="Calendar")
         {
-            cmd.CommandText="SELECT Number AS شماره,Type AS نوع,Status AS وضعیت,DueDate AS سررسید,Assignee AS مسئول,Description AS شرح FROM WorkOrders ORDER BY DueDate";
+            cmd.CommandText="""
+            SELECT 'دستورکار' AS [نوع مورد],w.Number AS [شماره],e.Code AS [کد تجهیز],e.Name AS [تجهیز],w.DueDate AS [سررسید],w.Status AS [وضعیت],w.Assignee AS [مسئول],w.Description AS [شرح]
+            FROM WorkOrders w LEFT JOIN Equipment e ON e.Id=w.EquipmentId WHERE w.Status NOT IN ('تکمیل‌شده','لغوشده')
+            UNION ALL
+            SELECT 'برنامه PM', 'PM-'||p.Id,e.Code,e.Name,p.NextDue,CASE WHEN date(p.NextDue)<date('now') THEN 'معوق' ELSE 'برنامه‌ریزی‌شده' END,p.Assignee,p.Title
+            FROM PMPlans p LEFT JOIN Equipment e ON e.Id=p.EquipmentId WHERE p.IsActive=1
+            ORDER BY 5;
+            """;
         }
         else if(_page=="Reports")
         {
@@ -97,9 +107,9 @@ public partial class MainWindow : Window
     private void LoadReportData()
     {
         using var c = Database.Open(); using var cmd = c.CreateCommand();
-        var from = ReportFromText.Text.Trim(); var to = ReportToText.Text.Trim();
+        var from = _reportFrom.IsoValue; var to = _reportTo.IsoValue;
         if (!ValidOptionalIsoDate(from) || !ValidOptionalIsoDate(to))
-        { MessageBox.Show("تاریخ‌ها باید با قالب میلادی YYYY-MM-DD وارد شوند.", "فیلتر گزارش"); return; }
+        { MessageBox.Show("تاریخ‌ها را به‌صورت شمسی از تقویم انتخاب کنید یا با قالب YYYY/MM/DD وارد کنید.", "فیلتر گزارش"); return; }
         if (!string.IsNullOrWhiteSpace(from) && !string.IsNullOrWhiteSpace(to) && string.CompareOrdinal(from, to) > 0)
         { MessageBox.Show("تاریخ شروع نمی‌تواند بعد از تاریخ پایان باشد.", "فیلتر گزارش"); return; }
         cmd.CommandText = """
