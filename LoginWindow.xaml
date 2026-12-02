@@ -1,0 +1,12 @@
+<Window x:Class="WallcretePM.LoginWindow" xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml" Title="ورود به والکریت PM" Width="440" Height="520" ResizeMode="NoResize" WindowStartupLocation="CenterScreen" FlowDirection="RightToLeft" Background="#F1F5F9" Icon="Assets/wallcrete.ico">
+ <Grid Margin="28"><Border Background="White" CornerRadius="14" Padding="28" BorderBrush="#DCE4EF" BorderThickness="1"><StackPanel VerticalAlignment="Center">
+  <Image Source="Assets/wallcrete-logo.png" Width="76" Height="76" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,0,0,12"/>
+  <TextBlock Text="WALLCRETE PM" FontSize="22" FontWeight="Bold" Foreground="#243B5A" HorizontalAlignment="Center"/>
+  <TextBlock Text="سامانه مدیریت نگهداری و تعمیرات" Foreground="#64748B" HorizontalAlignment="Center" Margin="0,5,0,25"/>
+  <TextBlock Text="نام کاربری" Foreground="#334155" Margin="0,0,0,5"/><TextBox x:Name="UserNameBox" Height="38" Padding="9" FontSize="14" Text="admin"/>
+  <TextBlock Text="رمز عبور" Foreground="#334155" Margin="0,15,0,5"/><PasswordBox x:Name="PasswordBox" Height="38" Padding="9" FontSize="14"/>
+  <Button Content="ورود به سامانه" Height="42" Margin="0,24,0,0" Background="#2563EB" Foreground="White" FontWeight="SemiBold" Click="Login_Click"/>
+  <TextBlock x:Name="ErrorText" Foreground="#B91C1C" TextWrapping="Wrap" HorizontalAlignment="Center" Margin="0,12,0,0"/>
+  <TextBlock Text="ورود اولیه: admin  |  ChangeMe123!" FontSize="11" Foreground="#94A3B8" HorizontalAlignment="Center" Margin="0,18,0,0"/>
+ </StackPanel></Border></Grid>
+</Window>
