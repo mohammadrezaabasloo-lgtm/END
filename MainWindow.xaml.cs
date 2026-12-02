@@ -34,6 +34,8 @@ public partial class MainWindow : Window
         bool dataPage = page is "Equipment" or "Plans" or "WorkOrders" or "Parts" or "Users";
         AddButtonVisibility(dataPage);
         GenerateButton.Visibility = page == "Plans" ? Visibility.Visible : Visibility.Collapsed;
+        MovementButton.Visibility = page == "Parts" ? Visibility.Visible : Visibility.Collapsed;
+        HistoryButton.Visibility = page == "Parts" ? Visibility.Visible : Visibility.Collapsed;
         LoadData();
     }
     private void AddButtonVisibility(bool visible)
@@ -71,6 +73,10 @@ public partial class MainWindow : Window
         {
             cmd.CommandText="SELECT p.Id AS Id,e.Code AS [کد تجهیز],e.Name AS [تجهیز],p.Title AS [عنوان برنامه],p.IntervalType AS [تناوب],p.IntervalDays AS [فاصله روز],p.Assignee AS [مسئول],p.LastDone AS [آخرین انجام],p.NextDue AS [سررسید بعدی],CASE p.IsActive WHEN 1 THEN 'فعال' ELSE 'غیرفعال' END AS [وضعیت] FROM PMPlans p LEFT JOIN Equipment e ON e.Id=p.EquipmentId ORDER BY p.Id DESC";
         }
+        else if(_page=="Parts")
+        {
+            cmd.CommandText="SELECT p.Id AS Id,p.Code AS [کد قطعه],p.Name AS [نام قطعه],p.Unit AS [واحد],p.Stock AS [موجودی],p.MinStock AS [حداقل موجودی],p.UnitPrice AS [قیمت واحد],p.Location AS [محل نگهداری],CASE WHEN p.Stock<=p.MinStock THEN 'نیازمند تأمین' ELSE 'موجودی کافی' END AS [وضعیت موجودی] FROM SpareParts p ORDER BY p.Name";
+        }
         else if(_page=="WorkOrders")
         {
             cmd.CommandText="SELECT w.Id AS Id,w.Number AS [شماره دستورکار],e.Code AS [کد تجهیز],e.Name AS [تجهیز],w.Type AS [نوع],w.Priority AS [اولویت],w.Status AS [وضعیت],w.Assignee AS [مسئول],w.DueDate AS [سررسید],w.CompletedDate AS [تاریخ تکمیل],w.Cost AS [هزینه],w.DowntimeHours AS [ساعت توقف],w.Description AS [شرح] FROM WorkOrders w LEFT JOIN Equipment e ON e.Id=w.EquipmentId ORDER BY w.Id DESC";
@@ -82,12 +88,13 @@ public partial class MainWindow : Window
         }
         using var reader=cmd.ExecuteReader(); var dt=new DataTable(); dt.Load(reader); MainGrid.ItemsSource=dt.DefaultView;
     }
-    private void Refresh_Click(object s,RoutedEventArgs e)=>LoadData();
+    private void Refresh_Click(object s,RoutedEventArgs e) { if (_page == "Parts") ShowPage("Parts"); else LoadData(); }
     private void Add_Click(object s,RoutedEventArgs e)
     {
         if(_page=="Equipment") EditRecord(null);
         else if(_page=="Plans") EditPlan(null);
         else if(_page=="WorkOrders") EditWorkOrder(null);
+        else if(_page=="Parts") EditPart(null);
         else MessageBox.Show("فرم این بخش در مرحله بعد تکمیل می‌شود.","والکریت PM");
     }
     private void Edit_Click(object s,RoutedEventArgs e)
@@ -96,16 +103,91 @@ public partial class MainWindow : Window
         if(_page=="Equipment") EditRecord(Convert.ToInt64(row["Id"]));
         else if(_page=="Plans") EditPlan(Convert.ToInt64(row["Id"]));
         else if(_page=="WorkOrders") EditWorkOrder(Convert.ToInt64(row["Id"]));
+        else if(_page=="Parts") EditPart(Convert.ToInt64(row["Id"]));
         else MessageBox.Show("ویرایش این بخش در مرحله بعد تکمیل می‌شود.");
     }
     private void Delete_Click(object s,RoutedEventArgs e)
     {
-        if(MainGrid.SelectedItem is not DataRowView row || !_pages.ContainsKey(_page) || !(_page is "Equipment" or "Plans" or "WorkOrders")) { MessageBox.Show("ابتدا یک ردیف قابل حذف انتخاب کنید."); return; }
+        if(MainGrid.SelectedItem is not DataRowView row || !_pages.ContainsKey(_page) || !(_page is "Equipment" or "Plans" or "WorkOrders" or "Parts")) { MessageBox.Show("ابتدا یک ردیف قابل حذف انتخاب کنید."); return; }
         if(MessageBox.Show("آیا از حذف رکورد انتخاب‌شده مطمئن هستید؟","تأیید حذف",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
         using var c=Database.Open(); using var cmd=c.CreateCommand();
-        cmd.CommandText=_page switch { "Equipment"=>"DELETE FROM Equipment WHERE Id=$id", "Plans"=>"DELETE FROM PMPlans WHERE Id=$id", _=>"DELETE FROM WorkOrders WHERE Id=$id" };
+        cmd.CommandText=_page switch { "Equipment"=>"DELETE FROM Equipment WHERE Id=$id", "Plans"=>"DELETE FROM PMPlans WHERE Id=$id", "WorkOrders"=>"DELETE FROM WorkOrders WHERE Id=$id", _=>"DELETE FROM SpareParts WHERE Id=$id" };
         cmd.Parameters.AddWithValue("$id",row["Id"]); try { cmd.ExecuteNonQuery(); } catch(SqliteException ex) { MessageBox.Show("این رکورد به سوابق دیگر متصل است و حذف نشد.\n"+ex.Message); } LoadData();
     }
+    private void EditPart(long? id)
+    {
+        var dlg = new PartDialog(id) { Owner = this };
+        if (dlg.ShowDialog() != true) return;
+        if (string.IsNullOrWhiteSpace(dlg.Code) || string.IsNullOrWhiteSpace(dlg.PartName))
+        { MessageBox.Show("کد و نام قطعه الزامی است."); return; }
+        if (!double.TryParse(dlg.Stock, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var stock) || stock < 0 ||
+            !double.TryParse(dlg.MinStock, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var min) || min < 0 ||
+            !double.TryParse(dlg.UnitPrice, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var price) || price < 0)
+        { MessageBox.Show("موجودی، حداقل موجودی و قیمت باید عدد معتبر و غیرمنفی باشند."); return; }
+        using var c = Database.Open(); using var cmd = c.CreateCommand();
+        if (id is null)
+        {
+            cmd.CommandText = "INSERT INTO SpareParts(Code,Name,Unit,Stock,MinStock,UnitPrice,Location) VALUES($code,$name,$unit,$stock,$min,$price,$loc)";
+            Bind(cmd,"$stock",0d); // افتتاح موجودی فقط از طریق گردش انبار ثبت می‌شود.
+        }
+        else
+        {
+            cmd.CommandText = "UPDATE SpareParts SET Code=$code,Name=$name,Unit=$unit,MinStock=$min,UnitPrice=$price,Location=$loc WHERE Id=$id";
+            Bind(cmd,"$id",id.Value);
+        }
+        Bind(cmd,"$code",dlg.Code); Bind(cmd,"$name",dlg.PartName); Bind(cmd,"$unit",dlg.Unit);
+        Bind(cmd,"$min",min); Bind(cmd,"$price",price); Bind(cmd,"$loc",dlg.Location);
+        try
+        {
+            cmd.ExecuteNonQuery();
+            if (id is null && stock > 0)
+            {
+                using var q = c.CreateCommand(); q.CommandText = "SELECT last_insert_rowid()";
+                var newId = Convert.ToInt64(q.ExecuteScalar()); ApplyStockMovement(newId, null, "ورود", stock, "موجودی اولیه");
+            }
+            LoadData();
+        }
+        catch (Exception ex) { MessageBox.Show("ذخیره قطعه انجام نشد. احتمالاً کد قطعه تکراری است یا ثبت گردش اولیه با مشکل مواجه شده است.\n" + ex.Message); }
+    }
+
+    private void Movement_Click(object sender, RoutedEventArgs e)
+    {
+        var dlg = new PartMovementDialog { Owner = this };
+        if (dlg.ShowDialog() != true) return;
+        if (dlg.PartId <= 0 || !double.TryParse(dlg.Quantity, System.Globalization.NumberStyles.Any, System.Globalization.CultureInfo.InvariantCulture, out var qty) || qty <= 0)
+        { MessageBox.Show("انتخاب قطعه و مقدار مثبت معتبر الزامی است."); return; }
+        if (dlg.MovementType == "مصرف" && dlg.WorkOrderId is null)
+        { MessageBox.Show("برای ثبت مصرف، انتخاب دستورکار الزامی است."); return; }
+        try { ApplyStockMovement(dlg.PartId, dlg.WorkOrderId, dlg.MovementType, qty, dlg.Note); ShowPage("Parts"); MessageBox.Show("گردش انبار با موفقیت ثبت شد."); }
+        catch (Exception ex) { MessageBox.Show("ثبت گردش انبار انجام نشد: " + ex.Message); }
+    }
+
+    private static void ApplyStockMovement(long partId, long? workOrderId, string type, double quantity, string note)
+    {
+        using var c = Database.Open(); using var tx = c.BeginTransaction();
+        using var check = c.CreateCommand(); check.Transaction = tx; check.CommandText = "SELECT Stock FROM SpareParts WHERE Id=$id"; check.Parameters.AddWithValue("$id", partId);
+        var currentObj = check.ExecuteScalar(); if (currentObj is null || currentObj == DBNull.Value) throw new InvalidOperationException("قطعه انتخاب‌شده یافت نشد.");
+        var current = Convert.ToDouble(currentObj, System.Globalization.CultureInfo.InvariantCulture);
+        if (type == "مصرف" && quantity > current) throw new InvalidOperationException("موجودی کافی نیست؛ مقدار مصرف از موجودی فعلی بیشتر است.");
+        using var update = c.CreateCommand(); update.Transaction = tx; update.CommandText = "UPDATE SpareParts SET Stock=Stock + $delta WHERE Id=$id";
+        update.Parameters.AddWithValue("$delta", type == "ورود" ? quantity : -quantity); update.Parameters.AddWithValue("$id", partId); update.ExecuteNonQuery();
+        using var insert = c.CreateCommand(); insert.Transaction = tx;
+        insert.CommandText = "INSERT INTO PartTransactions(PartId,WorkOrderId,Quantity,Type,Date,Note) VALUES($part,$wo,$qty,$type,$date,$note)";
+        insert.Parameters.AddWithValue("$part", partId); insert.Parameters.AddWithValue("$wo", workOrderId.HasValue ? workOrderId.Value : DBNull.Value);
+        insert.Parameters.AddWithValue("$qty", quantity); insert.Parameters.AddWithValue("$type", type);
+        insert.Parameters.AddWithValue("$date", DateTime.Now.ToString("s")); insert.Parameters.AddWithValue("$note", note ?? ""); insert.ExecuteNonQuery();
+        tx.Commit();
+    }
+
+    private void History_Click(object sender, RoutedEventArgs e)
+    {
+        using var c = Database.Open(); using var cmd = c.CreateCommand();
+        cmd.CommandText = "SELECT t.Id AS Id,p.Code AS [کد قطعه],p.Name AS [قطعه],t.Type AS [نوع گردش],t.Quantity AS [مقدار],t.Date AS [تاریخ],w.Number AS [شماره دستورکار],t.Note AS [توضیحات] FROM PartTransactions t JOIN SpareParts p ON p.Id=t.PartId LEFT JOIN WorkOrders w ON w.Id=t.WorkOrderId ORDER BY t.Id DESC";
+        using var reader = cmd.ExecuteReader(); var dt = new DataTable(); dt.Load(reader); MainGrid.ItemsSource = dt.DefaultView;
+        PageTitle.Text = "گردش انبار"; PageDescription.Text = "سوابق ورود و مصرف قطعات یدکی";
+        AddButtonVisibility(false); MovementButton.Visibility = Visibility.Visible; HistoryButton.Visibility = Visibility.Collapsed;
+    }
+
     private void EditPlan(long? id)
     {
         var dlg=new RecordDialog("Plan",id){Owner=this}; if(dlg.ShowDialog()!=true)return;
