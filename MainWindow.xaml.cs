@@ -2,6 +2,7 @@ using Microsoft.Data.Sqlite;
 using System.Data;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Media;
 using Microsoft.Win32;
 using ClosedXML.Excel;
 using System.Globalization;
@@ -12,6 +13,7 @@ namespace WallcretePM;
 public partial class MainWindow : Window
 {
     private string _page = "Dashboard";
+    private readonly AuthenticatedUser _currentUser;
     private DataTable? _reportTable;
     private JalaliDateField _reportFrom = null!;
     private JalaliDateField _reportTo = null!;
@@ -27,17 +29,21 @@ public partial class MainWindow : Window
         ["Users"]=("کاربران و پیامک","Users","مدیریت کاربران و نقش‌های دسترسی"),
         ["Settings"]=("تنظیمات و پشتیبان‌گیری","Settings","تنظیمات شرکت و تهیه نسخه پشتیبان از پایگاه داده")
     };
-    public MainWindow()
+    public MainWindow(AuthenticatedUser currentUser)
     {
+        _currentUser=currentUser;
         InitializeComponent();
         DateText.Text = JalaliDate.Today;
         _reportFrom=new JalaliDateField(); _reportTo=new JalaliDateField();
         ReportFromHost.Children.Add(_reportFrom); ReportToHost.Children.Add(_reportTo);
+        UserStatusText.Text = $"{_currentUser.FullName}  |  {_currentUser.Role}";
+        ApplyRolePermissions();
         ShowPage("Dashboard");
     }
     private void Nav_Click(object sender,RoutedEventArgs e) => ShowPage((string)((Button)sender).Tag);
     private void ShowPage(string page)
     {
+        if (!CanOpenPage(page)) { MessageBox.Show("دسترسی لازم برای مشاهده این بخش را ندارید.","محدودیت دسترسی"); return; }
         _page=page; var p=_pages[page]; PageTitle.Text=p.Title; PageDescription.Text=p.Description;
         bool dataPage = page is "Equipment" or "Plans" or "WorkOrders" or "Parts" or "Users";
         AddButtonVisibility(dataPage);
@@ -45,8 +51,22 @@ public partial class MainWindow : Window
         MovementButton.Visibility = page == "Parts" ? Visibility.Visible : Visibility.Collapsed;
         HistoryButton.Visibility = page == "Parts" ? Visibility.Visible : Visibility.Collapsed;
         ReportTools.Visibility = page == "Reports" ? Visibility.Visible : Visibility.Collapsed;
+        ApplyRolePermissions();
         LoadData();
     }
+    private bool IsManager => _currentUser.Role == "مدیر";
+    private bool CanOpenPage(string page) => IsManager || ( _currentUser.Role == "تکنسین" ? page is "Dashboard" or "Equipment" or "Plans" or "WorkOrders" or "Parts" or "Calendar" : page is "Dashboard" or "Calendar" or "Reports");
+    private bool CanWrite(string page) => IsManager || (_currentUser.Role == "تکنسین" && page == "WorkOrders");
+    private void ApplyRolePermissions()
+    {
+        foreach (var b in FindVisualChildren<Button>(this).Where(x => x.Tag is string))
+            if (b.Tag is string page && !CanOpenPage(page)) b.Visibility=Visibility.Collapsed;
+        if (!IsManager) { foreach (var b in FindVisualChildren<Button>(this).Where(x => x.Tag is string)) if (b.Tag is string page && CanOpenPage(page)) b.Visibility=Visibility.Visible; }
+        if (!CanWrite(_page)) { AddButton.Visibility=Visibility.Collapsed; EditButton.Visibility=Visibility.Collapsed; DeleteButton.Visibility=Visibility.Collapsed; }
+        else if (_page=="WorkOrders" && !IsManager) { AddButton.Visibility=Visibility.Visible; EditButton.Visibility=Visibility.Visible; DeleteButton.Visibility=Visibility.Collapsed; }
+        if (!IsManager) { RibbonTabs.Items.Cast<TabItem>().Where(t=>t.Header?.ToString()=="تنظیمات").ToList().ForEach(t=>t.Visibility=Visibility.Collapsed); }
+    }
+    private static IEnumerable<T> FindVisualChildren<T>(DependencyObject dep) where T:DependencyObject { if(dep==null)yield break; for(int i=0;i<VisualTreeHelper.GetChildrenCount(dep);i++){var child=VisualTreeHelper.GetChild(dep,i);if(child is T t)yield return t;foreach(var nested in FindVisualChildren<T>(child))yield return nested;} }
     private void AddButtonVisibility(bool visible)
     {
         AddButton.Visibility = visible ? Visibility.Visible : Visibility.Collapsed;
@@ -76,6 +96,10 @@ public partial class MainWindow : Window
             ORDER BY 5;
             """;
         }
+        else if(_page=="Users")
+        {
+            cmd.CommandText="SELECT Id,FullName AS [نام و نام خانوادگی],UserName AS [نام کاربری],Mobile AS [همراه],Role AS [نقش],CASE IsActive WHEN 1 THEN 'فعال' ELSE 'غیرفعال' END AS [وضعیت] FROM Users ORDER BY Id";
+        }
         else if(_page=="Reports")
         {
             LoadReportData();
@@ -83,7 +107,7 @@ public partial class MainWindow : Window
         }
         else if(_page=="Settings")
         {
-            cmd.CommandText="SELECT 'مسیر پایگاه داده' AS عنوان, $path AS مقدار UNION ALL SELECT 'نسخه', '1.5.0' UNION ALL SELECT 'تاریخ شمسی', $date";
+            cmd.CommandText="SELECT 'مسیر پایگاه داده' AS عنوان, $path AS مقدار UNION ALL SELECT 'نسخه', '1.6.0' UNION ALL SELECT 'تاریخ شمسی', $date";
             cmd.Parameters.AddWithValue("$path",Database.DbPath); cmd.Parameters.AddWithValue("$date",JalaliDate.Today);
         }
         else if(_page=="Plans")
@@ -187,29 +211,51 @@ public partial class MainWindow : Window
     private void Refresh_Click(object s,RoutedEventArgs e) { if (_page == "Parts") ShowPage("Parts"); else LoadData(); }
     private void Add_Click(object s,RoutedEventArgs e)
     {
+        if(!CanWrite(_page)){MessageBox.Show("سطح دسترسی شما اجازه افزودن در این بخش را نمی‌دهد.");return;}
         if(_page=="Equipment") EditRecord(null);
         else if(_page=="Plans") EditPlan(null);
         else if(_page=="WorkOrders") EditWorkOrder(null);
         else if(_page=="Parts") EditPart(null);
+        else if(_page=="Users" && IsManager) EditUser(null);
         else MessageBox.Show("فرم این بخش در مرحله بعد تکمیل می‌شود.","والکریت PM");
     }
     private void Edit_Click(object s,RoutedEventArgs e)
     {
+        if(!CanWrite(_page)){MessageBox.Show("سطح دسترسی شما اجازه ویرایش این بخش را نمی‌دهد.");return;}
         if(MainGrid.SelectedItem is not DataRowView row){MessageBox.Show("ابتدا یک ردیف انتخاب کنید.");return;}
         if(_page=="Equipment") EditRecord(Convert.ToInt64(row["Id"]));
         else if(_page=="Plans") EditPlan(Convert.ToInt64(row["Id"]));
         else if(_page=="WorkOrders") EditWorkOrder(Convert.ToInt64(row["Id"]));
         else if(_page=="Parts") EditPart(Convert.ToInt64(row["Id"]));
+        else if(_page=="Users" && IsManager) EditUser(Convert.ToInt64(row["Id"]));
         else MessageBox.Show("ویرایش این بخش در مرحله بعد تکمیل می‌شود.");
     }
     private void Delete_Click(object s,RoutedEventArgs e)
     {
-        if(MainGrid.SelectedItem is not DataRowView row || !_pages.ContainsKey(_page) || !(_page is "Equipment" or "Plans" or "WorkOrders" or "Parts")) { MessageBox.Show("ابتدا یک ردیف قابل حذف انتخاب کنید."); return; }
+        if(!IsManager){MessageBox.Show("فقط مدیر سامانه مجاز به حذف اطلاعات است.");return;}
+        if(MainGrid.SelectedItem is not DataRowView row || !_pages.ContainsKey(_page) || !(_page is "Equipment" or "Plans" or "WorkOrders" or "Parts" or "Users")) { MessageBox.Show("ابتدا یک ردیف قابل حذف انتخاب کنید."); return; }
         if(MessageBox.Show("آیا از حذف رکورد انتخاب‌شده مطمئن هستید؟","تأیید حذف",MessageBoxButton.YesNo,MessageBoxImage.Warning)!=MessageBoxResult.Yes)return;
-        using var c=Database.Open(); using var cmd=c.CreateCommand();
+        using var c=Database.Open();
+        if(_page=="Users") { var targetId=Convert.ToInt64(row["Id"]); if(targetId==_currentUser.Id){MessageBox.Show("امکان حذف حساب کاربری فعال وجود ندارد.");return;} using var roleCheck=c.CreateCommand(); roleCheck.CommandText="SELECT Role,IsActive FROM Users WHERE Id=$id"; roleCheck.Parameters.AddWithValue("$id",targetId); using var rr=roleCheck.ExecuteReader(); string targetRole=""; bool targetActive=false; if(rr.Read()){targetRole=rr.IsDBNull(0)?"":rr.GetString(0);targetActive=rr.GetInt32(1)==1;} rr.Close(); if(targetRole=="مدیر"&&targetActive){using var count=c.CreateCommand();count.CommandText="SELECT COUNT(*) FROM Users WHERE Role='مدیر' AND IsActive=1";if(Convert.ToInt32(count.ExecuteScalar())<=1){MessageBox.Show("حداقل یک حساب مدیر فعال باید در سامانه باقی بماند.");return;}} using var uq=c.CreateCommand(); uq.CommandText="DELETE FROM Users WHERE Id=$id"; uq.Parameters.AddWithValue("$id",targetId); uq.ExecuteNonQuery(); LoadData(); return; }
+        using var cmd=c.CreateCommand();
         cmd.CommandText=_page switch { "Equipment"=>"DELETE FROM Equipment WHERE Id=$id", "Plans"=>"DELETE FROM PMPlans WHERE Id=$id", "WorkOrders"=>"DELETE FROM WorkOrders WHERE Id=$id", _=>"DELETE FROM SpareParts WHERE Id=$id" };
         cmd.Parameters.AddWithValue("$id",row["Id"]); try { cmd.ExecuteNonQuery(); } catch(SqliteException ex) { MessageBox.Show("این رکورد به سوابق دیگر متصل است و حذف نشد.\n"+ex.Message); } LoadData();
     }
+    private void EditUser(long? id)
+    {
+        if(!IsManager){MessageBox.Show("فقط مدیر سامانه مجاز به مدیریت کاربران است.");return;}
+        var dlg=new UserDialog(id){Owner=this}; if(dlg.ShowDialog()!=true)return;
+        if(id==_currentUser.Id && (!dlg.IsActive || dlg.Role!="مدیر")){MessageBox.Show("حساب مدیرِ واردشده نمی‌تواند غیرفعال یا از نقش مدیریت خارج شود.");return;}
+        using var c=Database.Open();
+        if(id.HasValue){using var check=c.CreateCommand();check.CommandText="SELECT Role,IsActive FROM Users WHERE Id=$id";check.Parameters.AddWithValue("$id",id.Value);using var rr=check.ExecuteReader();string oldRole="";bool oldActive=false;if(rr.Read()){oldRole=rr.IsDBNull(0)?"":rr.GetString(0);oldActive=rr.GetInt32(1)==1;}rr.Close();if(oldRole=="مدیر"&&oldActive&&(dlg.Role!="مدیر"||!dlg.IsActive)){using var count=c.CreateCommand();count.CommandText="SELECT COUNT(*) FROM Users WHERE Role='مدیر' AND IsActive=1";if(Convert.ToInt32(count.ExecuteScalar())<=1){MessageBox.Show("حداقل یک حساب مدیر فعال باید در سامانه باقی بماند.");return;}}}
+        using var cmd=c.CreateCommand();
+        if(id is null) { cmd.CommandText="INSERT INTO Users(FullName,UserName,PasswordHash,Mobile,Role,IsActive) VALUES($n,$u,$p,$m,$r,$a)"; cmd.Parameters.AddWithValue("$p",Security.PasswordHash(dlg.Password)); }
+        else { cmd.CommandText=string.IsNullOrEmpty(dlg.Password)?"UPDATE Users SET FullName=$n,UserName=$u,Mobile=$m,Role=$r,IsActive=$a WHERE Id=$id":"UPDATE Users SET FullName=$n,UserName=$u,PasswordHash=$p,Mobile=$m,Role=$r,IsActive=$a WHERE Id=$id"; if(!string.IsNullOrEmpty(dlg.Password))cmd.Parameters.AddWithValue("$p",Security.PasswordHash(dlg.Password)); cmd.Parameters.AddWithValue("$id",id.Value); }
+        cmd.Parameters.AddWithValue("$n",dlg.FullName);cmd.Parameters.AddWithValue("$u",dlg.UserName);cmd.Parameters.AddWithValue("$m",dlg.Mobile);cmd.Parameters.AddWithValue("$r",dlg.Role);cmd.Parameters.AddWithValue("$a",dlg.IsActive?1:0);
+        try {cmd.ExecuteNonQuery(); using var log=c.CreateCommand();log.CommandText="INSERT INTO AuditLog(UserName,Action,Entity,EntityId,At) VALUES($u,$a,'کاربر',$id,datetime('now'))";log.Parameters.AddWithValue("$u",_currentUser.UserName);log.Parameters.AddWithValue("$a",id is null?"ایجاد کاربر":"ویرایش کاربر");log.Parameters.AddWithValue("$id",id.HasValue?id.Value:DBNull.Value);log.ExecuteNonQuery();LoadData();}
+        catch(SqliteException ex){MessageBox.Show("ذخیره کاربر انجام نشد؛ نام کاربری ممکن است تکراری باشد.\n"+ex.Message);}
+    }
+
     private void EditPart(long? id)
     {
         var dlg = new PartDialog(id) { Owner = this };
