@@ -89,7 +89,8 @@ public partial class MainWindow : Window
         ReportTools.Visibility = page == "Reports" ? Visibility.Visible : Visibility.Collapsed;
         SettingsPanel.Visibility = page == "Settings" ? Visibility.Visible : Visibility.Collapsed;
         SmsPanel.Visibility = page == "Sms" ? Visibility.Visible : Visibility.Collapsed;
-        MainGrid.Visibility = page is "Settings" or "Sms" ? Visibility.Collapsed : Visibility.Visible;
+        MainGrid.Visibility = page is "Settings" or "Sms" or "Dashboard" ? Visibility.Collapsed : Visibility.Visible;
+        DashboardPanel.Visibility = page == "Dashboard" ? Visibility.Visible : Visibility.Collapsed;
         if (page == "Settings") { DatabasePathText.Text = Database.DbPath; BackupStatusText.Text = "وضعیت: آماده تهیه یا بازیابی نسخه پشتیبان."; }
         if (page == "Sms") LoadSmsSettings();
         ApplyRolePermissions();
@@ -119,12 +120,8 @@ public partial class MainWindow : Window
         using var c=Database.Open(); using var cmd=c.CreateCommand();
         if(_page=="Dashboard")
         {
-            cmd.CommandText="""
-            SELECT 'تعداد تجهیزات' AS عنوان, COUNT(*) AS مقدار FROM Equipment
-            UNION ALL SELECT 'دستورکارهای باز', COUNT(*) FROM WorkOrders WHERE Status NOT IN ('تکمیل‌شده','لغوشده')
-            UNION ALL SELECT 'دستورکارهای معوق', COUNT(*) FROM WorkOrders WHERE DueDate < date('now') AND Status NOT IN ('تکمیل‌شده','لغوشده')
-            UNION ALL SELECT 'قطعات زیر حداقل موجودی', COUNT(*) FROM SpareParts WHERE Stock < MinStock;
-            """;
+            LoadDashboard();
+            return;
         }
         else if(_page=="Calendar")
         {
@@ -152,7 +149,7 @@ public partial class MainWindow : Window
         }
         else if(_page=="Settings")
         {
-            cmd.CommandText="SELECT 'مسیر پایگاه داده' AS عنوان, $path AS مقدار UNION ALL SELECT 'نسخه', '1.9.0' UNION ALL SELECT 'تاریخ شمسی', $date";
+            cmd.CommandText="SELECT 'مسیر پایگاه داده' AS عنوان, $path AS مقدار UNION ALL SELECT 'نسخه', '2.0.0' UNION ALL SELECT 'تاریخ شمسی', $date";
             cmd.Parameters.AddWithValue("$path",Database.DbPath); cmd.Parameters.AddWithValue("$date",JalaliDate.Today);
         }
         else if(_page=="Plans")
@@ -174,6 +171,121 @@ public partial class MainWindow : Window
         }
         using var reader=cmd.ExecuteReader(); var dt=new DataTable(); dt.Load(reader); MainGrid.ItemsSource=dt.DefaultView;
     }
+
+    private void LoadDashboard()
+    {
+        using var c = Database.Open();
+        long equipment = ScalarLong(c, "SELECT COUNT(*) FROM Equipment");
+        long activeEquipment = ScalarLong(c, "SELECT COUNT(*) FROM Equipment WHERE COALESCE(Status,'') NOT IN ('غیرفعال','اسقاط‌شده','اسقاط شده')");
+        long openOrders = ScalarLong(c, "SELECT COUNT(*) FROM WorkOrders WHERE Status NOT IN ('تکمیل‌شده','لغوشده')");
+        long overdueOrders = ScalarLong(c, "SELECT COUNT(*) FROM WorkOrders WHERE date(DueDate)<date('now') AND Status NOT IN ('تکمیل‌شده','لغوشده')");
+        long lowParts = ScalarLong(c, "SELECT COUNT(*) FROM SpareParts WHERE Stock<=MinStock");
+        long totalOrders = ScalarLong(c, "SELECT COUNT(*) FROM WorkOrders");
+        long completedOrders = ScalarLong(c, "SELECT COUNT(*) FROM WorkOrders WHERE Status='تکمیل‌شده'");
+        double completionRate = totalOrders == 0 ? 0 : completedOrders * 100.0 / totalOrders;
+        double monthCost = ScalarDouble(c, "SELECT COALESCE(SUM(Cost),0) FROM WorkOrders WHERE strftime('%Y-%m',COALESCE(CompletedDate,CreatedAt))=strftime('%Y-%m','now')");
+        double monthDowntime = ScalarDouble(c, "SELECT COALESCE(SUM(DowntimeHours),0) FROM WorkOrders WHERE strftime('%Y-%m',COALESCE(CompletedDate,CreatedAt))=strftime('%Y-%m','now')");
+
+        DashboardKpiHost.Children.Clear();
+        AddKpi("کل تجهیزات", equipment.ToString("N0"), $"{activeEquipment:N0} تجهیز فعال", "#4472C4");
+        AddKpi("دستورکارهای باز", openOrders.ToString("N0"), $"{overdueOrders:N0} مورد معوق", "#D18B36");
+        AddKpi("نرخ تکمیل دستورکار", completionRate.ToString("N1") + "%", $"{completedOrders:N0} تکمیل از {totalOrders:N0}", "#2D8A68");
+        AddKpi("قطعات نیازمند تأمین", lowParts.ToString("N0"), "موجودی برابر یا کمتر از حداقل", "#B65C5C");
+        AddKpi("هزینه ماه جاری", monthCost.ToString("N0"), "واحد پول مطابق اطلاعات ثبت‌شده", "#6C70A8");
+        AddKpi("توقف ماه جاری", monthDowntime.ToString("N1") + " ساعت", "بر اساس دستورکارهای ثبت‌شده", "#718096");
+
+        var monthlyOrders = new List<(string Label,double Value)>();
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT strftime('%Y-%m',COALESCE(CompletedDate,CreatedAt)) AS M,COUNT(*) FROM WorkOrders WHERE date(COALESCE(CompletedDate,CreatedAt))>=date('now','start of month','-5 months') GROUP BY M ORDER BY M";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) monthlyOrders.Add((ToJalaliMonth(r.GetString(0)), Convert.ToDouble(r.GetInt64(1))));
+        }
+        FillBarChart(MonthlyWorkOrdersHost, monthlyOrders, "مورد", "#4472C4", true);
+
+        var statuses = new List<(string Label,double Value)>();
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT COALESCE(NULLIF(Status,''),'نامشخص'),COUNT(*) FROM WorkOrders GROUP BY Status ORDER BY COUNT(*) DESC";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) statuses.Add((r.GetString(0), Convert.ToDouble(r.GetInt64(1))));
+        }
+        FillBarChart(WorkOrderStatusHost, statuses, "دستورکار", "#2D8A68", false);
+
+        var monthlyCosts = new List<(string Label,double Value)>();
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT strftime('%Y-%m',COALESCE(CompletedDate,CreatedAt)) AS M,COALESCE(SUM(Cost),0) FROM WorkOrders WHERE date(COALESCE(CompletedDate,CreatedAt))>=date('now','start of month','-5 months') GROUP BY M ORDER BY M";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) monthlyCosts.Add((ToJalaliMonth(r.GetString(0)), r.GetDouble(1)));
+        }
+        FillBarChart(MonthlyCostHost, monthlyCosts, "", "#8B76B5", true);
+
+        var downtime = new List<(string Label,double Value)>();
+        using (var cmd = c.CreateCommand())
+        {
+            cmd.CommandText = "SELECT COALESCE(e.Code || ' - ' || e.Name,'بدون تجهیز'),COALESCE(SUM(w.DowntimeHours),0) AS D FROM WorkOrders w LEFT JOIN Equipment e ON e.Id=w.EquipmentId GROUP BY w.EquipmentId ORDER BY D DESC LIMIT 6";
+            using var r = cmd.ExecuteReader();
+            while (r.Read()) downtime.Add((r.GetString(0), r.GetDouble(1)));
+        }
+        FillBarChart(TopDowntimeHost, downtime, "ساعت", "#D18B36", false);
+        DashboardUpdatedText.Text = "آخرین به‌روزرسانی: " + JalaliDate.Today + " | " + DateTime.Now.ToString("HH:mm");
+    }
+
+    private static long ScalarLong(SqliteConnection c, string sql)
+    {
+        using var cmd = c.CreateCommand(); cmd.CommandText = sql;
+        return Convert.ToInt64(cmd.ExecuteScalar() ?? 0);
+    }
+
+    private static double ScalarDouble(SqliteConnection c, string sql)
+    {
+        using var cmd = c.CreateCommand(); cmd.CommandText = sql;
+        return Convert.ToDouble(cmd.ExecuteScalar() ?? 0, CultureInfo.InvariantCulture);
+    }
+
+    private static string ToJalaliMonth(string isoMonth)
+    {
+        if (DateTime.TryParseExact(isoMonth + "-01", "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+            return JalaliDate.Format(date).Substring(0, 7);
+        return isoMonth;
+    }
+
+    private void AddKpi(string title, string value, string detail, string accent)
+    {
+        var card = new Border { Width = 205, MinHeight = 105, Margin = new Thickness(4), Padding = new Thickness(13), Background = Brushes.White, BorderBrush = new SolidColorBrush(Color.FromRgb(217,224,232)), BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(6) };
+        var stack = new StackPanel();
+        stack.Children.Add(new TextBlock { Text = title, Foreground = new SolidColorBrush(Color.FromRgb(100,116,139)), FontSize = 12 });
+        stack.Children.Add(new TextBlock { Text = value, Foreground = (Brush)new BrushConverter().ConvertFromString(accent), FontSize = 25, FontWeight = FontWeights.SemiBold, Margin = new Thickness(0,5,0,2) });
+        stack.Children.Add(new TextBlock { Text = detail, Foreground = new SolidColorBrush(Color.FromRgb(113,128,150)), FontSize = 10, TextWrapping = TextWrapping.Wrap });
+        card.Child = stack; DashboardKpiHost.Children.Add(card);
+    }
+
+    private static void FillBarChart(Panel host, List<(string Label,double Value)> items, string suffix, string color, bool showZeroMonths)
+    {
+        host.Children.Clear();
+        if (items.Count == 0)
+        {
+            host.Children.Add(new TextBlock { Text = "هنوز داده‌ای برای نمایش ثبت نشده است.", Foreground = new SolidColorBrush(Color.FromRgb(113,128,150)), Margin = new Thickness(2,8,2,8) });
+            return;
+        }
+        double max = Math.Max(1, items.Max(x => x.Value));
+        foreach (var item in items)
+        {
+            var row = new Grid { Margin = new Thickness(0,4,0,4) };
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(105) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(1, GridUnitType.Star) });
+            row.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(65) });
+            var label = new TextBlock { Text = item.Label, FontSize = 11, Foreground = new SolidColorBrush(Color.FromRgb(71,85,105)), VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis };
+            Grid.SetColumn(label,0); row.Children.Add(label);
+            var bar = new ProgressBar { Minimum = 0, Maximum = max, Value = Math.Max(0,item.Value), Height = 13, Margin = new Thickness(5,0), VerticalAlignment = VerticalAlignment.Center, Foreground = (Brush)new BrushConverter().ConvertFromString(color), Background = new SolidColorBrush(Color.FromRgb(235,239,244)) };
+            Grid.SetColumn(bar,1); row.Children.Add(bar);
+            var val = new TextBlock { Text = item.Value.ToString("N1") + (string.IsNullOrEmpty(suffix) ? "" : " " + suffix), FontSize = 10, Foreground = new SolidColorBrush(Color.FromRgb(71,85,105)), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Left };
+            Grid.SetColumn(val,2); row.Children.Add(val);
+            host.Children.Add(row);
+        }
+    }
+
     private void LoadReportData()
     {
         using var c = Database.Open(); using var cmd = c.CreateCommand();
