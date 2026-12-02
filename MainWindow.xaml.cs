@@ -2,6 +2,9 @@ using Microsoft.Data.Sqlite;
 using System.Data;
 using System.Windows;
 using System.Windows.Controls;
+using Microsoft.Win32;
+using ClosedXML.Excel;
+using System.Globalization;
 using WallcretePM.Data;
 using WallcretePM.Services;
 
@@ -9,6 +12,7 @@ namespace WallcretePM;
 public partial class MainWindow : Window
 {
     private string _page = "Dashboard";
+    private DataTable? _reportTable;
     private readonly Dictionary<string,(string Title,string Table,string Description)> _pages = new()
     {
         ["Dashboard"]=("داشبورد","Dashboard","نمای کلی وضعیت تجهیزات، دستورکارها و برنامه‌های نگهداری"),
@@ -36,6 +40,7 @@ public partial class MainWindow : Window
         GenerateButton.Visibility = page == "Plans" ? Visibility.Visible : Visibility.Collapsed;
         MovementButton.Visibility = page == "Parts" ? Visibility.Visible : Visibility.Collapsed;
         HistoryButton.Visibility = page == "Parts" ? Visibility.Visible : Visibility.Collapsed;
+        ReportTools.Visibility = page == "Reports" ? Visibility.Visible : Visibility.Collapsed;
         LoadData();
     }
     private void AddButtonVisibility(bool visible)
@@ -62,7 +67,8 @@ public partial class MainWindow : Window
         }
         else if(_page=="Reports")
         {
-            cmd.CommandText="SELECT Number AS شماره,Type AS نوع,Status AS وضعیت,Cost AS هزینه,DowntimeHours AS [ساعت توقف],CompletedDate AS [تاریخ تکمیل] FROM WorkOrders ORDER BY Id DESC";
+            LoadReportData();
+            return;
         }
         else if(_page=="Settings")
         {
@@ -88,6 +94,83 @@ public partial class MainWindow : Window
         }
         using var reader=cmd.ExecuteReader(); var dt=new DataTable(); dt.Load(reader); MainGrid.ItemsSource=dt.DefaultView;
     }
+    private void LoadReportData()
+    {
+        using var c = Database.Open(); using var cmd = c.CreateCommand();
+        var from = ReportFromText.Text.Trim(); var to = ReportToText.Text.Trim();
+        if (!ValidOptionalIsoDate(from) || !ValidOptionalIsoDate(to))
+        { MessageBox.Show("تاریخ‌ها باید با قالب میلادی YYYY-MM-DD وارد شوند.", "فیلتر گزارش"); return; }
+        if (!string.IsNullOrWhiteSpace(from) && !string.IsNullOrWhiteSpace(to) && string.CompareOrdinal(from, to) > 0)
+        { MessageBox.Show("تاریخ شروع نمی‌تواند بعد از تاریخ پایان باشد.", "فیلتر گزارش"); return; }
+        cmd.CommandText = """
+        SELECT w.Number AS [شماره دستورکار], e.Code AS [کد تجهیز], e.Name AS [نام تجهیز],
+               w.Type AS [نوع کار], w.Priority AS [اولویت], w.Status AS [وضعیت],
+               w.Assignee AS [مسئول], w.DueDate AS [تاریخ سررسید],
+               w.CompletedDate AS [تاریخ تکمیل], w.Cost AS [هزینه],
+               w.DowntimeHours AS [ساعت توقف], w.Description AS [شرح]
+        FROM WorkOrders w LEFT JOIN Equipment e ON e.Id = w.EquipmentId
+        WHERE ($from = '' OR date(COALESCE(w.CompletedDate,w.DueDate,w.CreatedAt)) >= date($from))
+          AND ($to = '' OR date(COALESCE(w.CompletedDate,w.DueDate,w.CreatedAt)) <= date($to))
+        ORDER BY COALESCE(w.CompletedDate,w.DueDate,w.CreatedAt) DESC, w.Id DESC;
+        """;
+        cmd.Parameters.AddWithValue("$from", from); cmd.Parameters.AddWithValue("$to", to);
+        using var reader = cmd.ExecuteReader(); var dt = new DataTable(); dt.Load(reader);
+        _reportTable = dt; MainGrid.ItemsSource = dt.DefaultView;
+        PageDescription.Text = $"گزارش دستورکارها | تعداد: {dt.Rows.Count:N0} | مجموع هزینه: {dt.AsEnumerable().Sum(r => r.Field<double?>("هزینه") ?? 0):N2} | مجموع توقف: {dt.AsEnumerable().Sum(r => r.Field<double?>("ساعت توقف") ?? 0):N2} ساعت";
+    }
+
+    private static bool ValidOptionalIsoDate(string value) => string.IsNullOrWhiteSpace(value) ||
+        (DateTime.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out _));
+
+    private void ApplyReportFilter_Click(object sender, RoutedEventArgs e) => LoadReportData();
+
+    private void ExportReport_Click(object sender, RoutedEventArgs e)
+    {
+        if (_reportTable is null) LoadReportData();
+        if (_reportTable is null || _reportTable.Rows.Count == 0)
+        { MessageBox.Show("داده‌ای برای خروجی گرفتن وجود ندارد.", "خروجی Excel"); return; }
+        var dialog = new SaveFileDialog { Title = "ذخیره گزارش والکریت PM", Filter = "Excel Workbook (*.xlsx)|*.xlsx", FileName = $"WallcretePM-Report-{DateTime.Now:yyyyMMdd-HHmm}.xlsx", DefaultExt = ".xlsx" };
+        if (dialog.ShowDialog(this) != true) return;
+        try
+        {
+            using var workbook = new XLWorkbook();
+            var ws = workbook.Worksheets.Add("گزارش دستورکارها");
+            ws.RightToLeft = true;
+            ws.Cell(1,1).Value = "گزارش نگهداری و تعمیرات والکریت PM";
+            ws.Range(1,1,1,_reportTable.Columns.Count).Merge();
+            ws.Cell(1,1).Style.Font.Bold = true; ws.Cell(1,1).Style.Font.FontSize = 16;
+            ws.Cell(2,1).Value = $"تاریخ تهیه: {JalaliDate.Today}";
+            ws.Range(2,1,2,_reportTable.Columns.Count).Merge();
+            for (int col=0; col<_reportTable.Columns.Count; col++)
+            {
+                ws.Cell(4,col+1).Value = _reportTable.Columns[col].ColumnName;
+                ws.Cell(4,col+1).Style.Font.Bold = true;
+                ws.Cell(4,col+1).Style.Fill.BackgroundColor = XLColor.LightBlue;
+            }
+            for (int row=0; row<_reportTable.Rows.Count; row++)
+                for (int col=0; col<_reportTable.Columns.Count; col++)
+                {
+                    var value = _reportTable.Rows[row][col];
+                    if (value == DBNull.Value) continue;
+                    ws.Cell(row+5,col+1).Value = XLCellValue.FromObject(value);
+                }
+            int lastRow = _reportTable.Rows.Count + 4;
+            ws.SheetView.FreezeRows(4);
+            ws.Range(4,1,Math.Max(4,lastRow),_reportTable.Columns.Count).SetAutoFilter();
+            ws.Columns().AdjustToContents();
+            int costCol = _reportTable.Columns.IndexOf("هزینه") + 1;
+            int downCol = _reportTable.Columns.IndexOf("ساعت توقف") + 1;
+            int summaryRow = lastRow + 2;
+            ws.Cell(summaryRow,1).Value = "جمع کل";
+            if(costCol>0) ws.Cell(summaryRow,costCol).FormulaA1 = $"SUM({ws.Cell(5,costCol).Address}:{ws.Cell(lastRow,costCol).Address})";
+            if(downCol>0) ws.Cell(summaryRow,downCol).FormulaA1 = $"SUM({ws.Cell(5,downCol).Address}:{ws.Cell(lastRow,downCol).Address})";
+            ws.Row(summaryRow).Style.Font.Bold = true;
+            workbook.SaveAs(dialog.FileName);
+            MessageBox.Show("گزارش Excel با موفقیت ذخیره شد.", "والکریت PM", MessageBoxButton.OK, MessageBoxImage.Information);
+        }
+        catch(Exception ex) { MessageBox.Show("ساخت فایل Excel ناموفق بود: " + ex.Message, "خطا"); }
+    }
+
     private void Refresh_Click(object s,RoutedEventArgs e) { if (_page == "Parts") ShowPage("Parts"); else LoadData(); }
     private void Add_Click(object s,RoutedEventArgs e)
     {
