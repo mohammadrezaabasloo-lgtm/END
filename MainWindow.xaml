@@ -24,7 +24,7 @@
    </ControlTemplate></Setter.Value></Setter>
   </Style>
   <Style TargetType="Button">
-   <Setter Property="FontFamily" Value="Segoe UI"/><Setter Property="FontSize" Value="13"/>
+   <Setter Property="FontFamily" Value="B Nazanin"/><Setter Property="FontSize" Value="13"/>
    <Setter Property="Foreground" Value="#243247"/><Setter Property="Background" Value="#FFFFFF"/>
    <Setter Property="BorderBrush" Value="#C9D3DF"/><Setter Property="BorderThickness" Value="1"/>
    <Setter Property="Padding" Value="13,7"/><Setter Property="Margin" Value="3"/>
@@ -35,6 +35,38 @@
   <Style TargetType="DataGridColumnHeader"><Setter Property="Background" Value="#EDF2F8"/><Setter Property="Foreground" Value="#243B5A"/><Setter Property="FontWeight" Value="SemiBold"/><Setter Property="Padding" Value="10,5"/><Setter Property="BorderBrush" Value="#D9E0E8"/><Setter Property="BorderThickness" Value="0,0,0,1"/></Style>
  </Window.Resources>
  <DockPanel LastChildFill="True">
+  <!-- Wallcrete vertical navigation, following the reference application's right rail -->
+  <Border DockPanel.Dock="Right" Width="232" Background="#243B5A" Padding="14,16" BorderBrush="#1B2F49" BorderThickness="1,0,0,0">
+   <DockPanel LastChildFill="True">
+    <StackPanel DockPanel.Dock="Top" Margin="0,0,0,18">
+     <Image Source="Assets/wallcrete-logo.png" Height="62" Width="62" Stretch="Uniform" HorizontalAlignment="Center" Margin="0,4,0,10"/>
+     <TextBlock Text="WALLCRETE PM" Foreground="White" FontSize="17" FontWeight="Bold" HorizontalAlignment="Center"/>
+     <TextBlock Text="پدیده پایدار صنعت ساختمان" Foreground="#C7D4E5" FontSize="11" HorizontalAlignment="Center" Margin="0,5,0,0"/>
+     <Border Height="1" Background="#536982" Margin="4,18,4,10"/>
+    </StackPanel>
+    <StackPanel DockPanel.Dock="Bottom" Margin="4,14,4,0">
+     <Border Height="1" Background="#536982" Margin="0,0,0,10"/>
+     <TextBlock Text="نسخه 2.2.0" Foreground="#AFC2D9" FontSize="10" HorizontalAlignment="Center"/>
+    </StackPanel>
+    <ScrollViewer VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel>
+     <TextBlock Text="مدیریت نگهداری و تعمیرات" Foreground="#AFC2D9" FontSize="11" FontWeight="SemiBold" Margin="8,0,8,8"/>
+     <Button Content="▦  داشبورد" Tag="Dashboard" Click="Nav_Click" HorizontalContentAlignment="Right" Background="#365477" Foreground="White" BorderBrush="#557294" Margin="2,3" Padding="12,10"/>
+     <Button Content="⚙  تجهیزات" Tag="Equipment" Click="Nav_Click" HorizontalContentAlignment="Right" Background="Transparent" Foreground="White" BorderBrush="Transparent" Margin="2,3" Padding="12,10"/>
+     <Button Content="▤  برنامه‌های PM" Tag="Plans" Click="Nav_Click" HorizontalContentAlignment="Right" Background="Transparent" Foreground="White" BorderBrush="Transparent" Margin="2,3" Padding="12,10"/>
+     <Button Content="☷  دستورکارها" Tag="WorkOrders" Click="Nav_Click" HorizontalContentAlignment="Right" Background="Transparent" Foreground="White" BorderBrush="Transparent" Margin="2,3" Padding="12,10"/>
+     <Button Content="▣  قطعات یدکی" Tag="Parts" Click="Nav_Click" HorizontalContentAlignment="Right" Background="Transparent" Foreground="White" BorderBrush="Transparent" Margin="2,3" Padding="12,10"/>
+     <Button Content="◷  تقویم و هشدارها" Tag="Calendar" Click="Nav_Click" HorizontalContentAlignment="Right" Background="Transparent" Foreground="White" BorderBrush="Transparent" Margin="2,3" Padding="12,10"/>
+     <Border Height="1" Background="#536982" Margin="4,12"/>
+     <TextBlock Text="مدیریت و تحلیل" Foreground="#AFC2D9" FontSize="11" FontWeight="SemiBold" Margin="8,0,8,8"/>
+     <Button Content="▥  گزارش‌ها" Tag="Reports" Click="Nav_Click" HorizontalContentAlignment="Right" Background="Transparent" Foreground="White" BorderBrush="Transparent" Margin="2,3" Padding="12,10"/>
+     <Button Content="♙  کاربران" Tag="Users" Click="Nav_Click" HorizontalContentAlignment="Right" Background="Transparent" Foreground="White" BorderBrush="Transparent" Margin="2,3" Padding="12,10"/>
+     <Button Content="✉  پیامک قاصدک" Tag="Sms" Click="Nav_Click" HorizontalContentAlignment="Right" Background="Transparent" Foreground="White" BorderBrush="Transparent" Margin="2,3" Padding="12,10"/>
+     <Button Content="⚙  تنظیمات و پشتیبان‌گیری" Tag="Settings" Click="Nav_Click" HorizontalContentAlignment="Right" Background="Transparent" Foreground="White" BorderBrush="Transparent" Margin="2,3" Padding="12,10"/>
+    </StackPanel>
+    </ScrollViewer>
+   </DockPanel>
+  </Border>
   <!-- Office-style title / quick access strip -->
   <Border DockPanel.Dock="Top" Background="#FFFFFF" BorderBrush="{StaticResource Line}" BorderThickness="0,0,0,1" Padding="14,7">
    <Grid><Grid.ColumnDefinitions><ColumnDefinition Width="Auto"/><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
@@ -43,30 +75,15 @@
     <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center"><TextBlock Text="نسخه 2.2.0" Foreground="#64748B" VerticalAlignment="Center" Margin="8,0"/><TextBlock x:Name="UserStatusText" Foreground="#365F9D" VerticalAlignment="Center" Margin="8,0"/><TextBlock x:Name="DateText" Foreground="#475569" VerticalAlignment="Center"/></StackPanel>
    </Grid>
   </Border>
-  <!-- Ribbon tabs: spaced groups with soft section backgrounds -->
-  <Border DockPanel.Dock="Top" Background="#F2F5FA" BorderBrush="#DCE4EF" BorderThickness="0,0,0,1" Padding="14,7,14,0">
-   <TabControl x:Name="RibbonTabs" BorderThickness="0" Background="Transparent" Padding="0" SelectedIndex="0" HorizontalContentAlignment="Stretch">
-    <TabItem Header="صفحه اصلی" Background="#E8F0FE" BorderBrush="#7FA5E8" Foreground="#315B91"><Grid Margin="4,8,4,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-     <Border Grid.Column="0" Background="#EAF1FB" CornerRadius="8" Padding="14,8"><StackPanel><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Button Content="داشبورد" Tag="Dashboard" Click="Nav_Click" Background="#FFFFFF"/><Button Content="تجهیزات" Tag="Equipment" Click="Nav_Click" Background="#FFFFFF"/><Button Content="برنامه‌های PM" Tag="Plans" Click="Nav_Click" Background="#FFFFFF"/></StackPanel><TextBlock Text="نمای کلی و برنامه‌ریزی" Foreground="#58718F" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"/></StackPanel></Border>
-     <Border Grid.Column="2" Background="#EAF4F0" CornerRadius="8" Padding="14,8"><StackPanel><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Button Content="دستورکارها" Tag="WorkOrders" Click="Nav_Click" Background="#FFFFFF"/><Button Content="تقویم و هشدارها" Tag="Calendar" Click="Nav_Click" Background="#FFFFFF"/></StackPanel><TextBlock Text="اجرای عملیات و پیگیری" Foreground="#527B6C" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"/></StackPanel></Border>
-    </Grid></TabItem>
-    <TabItem Header="مدیریت منابع" Background="#E8F5EE" BorderBrush="#83BE9B" Foreground="#286447"><Grid Margin="4,8,4,10"><Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="14"/><ColumnDefinition Width="*"/></Grid.ColumnDefinitions>
-     <Border Grid.Column="0" Background="#EAF1FB" CornerRadius="8" Padding="14,8"><StackPanel><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Button Content="تجهیزات" Tag="Equipment" Click="Nav_Click"/><Button Content="قطعات یدکی" Tag="Parts" Click="Nav_Click"/></StackPanel><TextBlock Text="مدیریت دارایی‌ها و انبار" Foreground="#58718F" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"/></StackPanel></Border>
-     <Border Grid.Column="2" Background="#F4EFF9" CornerRadius="8" Padding="14,8"><StackPanel><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Button Content="کاربران" Tag="Users" Click="Nav_Click"/><Button Content="پیامک قاصدک" Tag="Sms" Click="Nav_Click"/><Button Content="تنظیمات" Tag="Settings" Click="Nav_Click"/></StackPanel><TextBlock Text="مدیریت کاربران و سامانه" Foreground="#75618E" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"/></StackPanel></Border>
-    </Grid></TabItem>
-    <TabItem Header="گزارش‌ها" Background="#F1ECFA" BorderBrush="#B6A0DD" Foreground="#684A91"><Grid Margin="4,8,4,10"><Border Background="#EEF4F8" CornerRadius="8" Padding="18,8"><StackPanel><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Button Content="گزارش‌های عملکرد" Tag="Reports" Click="Nav_Click"/><Button Content="تقویم و هشدارها" Tag="Calendar" Click="Nav_Click"/></StackPanel><TextBlock Text="تحلیل عملکرد، سوابق و زمان‌بندی" Foreground="#587386" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"/></StackPanel></Border></Grid></TabItem>
-    <TabItem Header="تنظیمات" Background="#FFF3E5" BorderBrush="#DDB77F" Foreground="#8A5A24"><Grid Margin="4,8,4,10"><Border Background="#F7F1E9" CornerRadius="8" Padding="18,8"><StackPanel><StackPanel Orientation="Horizontal" HorizontalAlignment="Center"><Button Content="تنظیمات سامانه" Tag="Settings" Click="Nav_Click"/><Button Content="مدیریت کاربران" Tag="Users" Click="Nav_Click"/></StackPanel><TextBlock Text="پیکربندی و سطح دسترسی" Foreground="#8A7253" FontSize="11" HorizontalAlignment="Center" Margin="0,4,0,0"/></StackPanel></Border></Grid></TabItem>
-   </TabControl>
-  </Border>
   <!-- Contextual action toolbar -->
   <Border DockPanel.Dock="Top" Background="#FFFFFF" BorderBrush="#DCE4EF" BorderThickness="0,0,0,1" Padding="16,9">
    <DockPanel><StackPanel Orientation="Horizontal" DockPanel.Dock="Right"><Button x:Name="AddButton" Content="＋ افزودن" Background="#EAF1FB" BorderBrush="#A9BEDF" Click="Add_Click"/><Button x:Name="EditButton" Content="✎ ویرایش" Click="Edit_Click"/><Button x:Name="DeleteButton" Content="حذف" Foreground="#A33A3A" Click="Delete_Click"/><Border Width="1" Background="#D9E0E8" Margin="8,3"/><Button x:Name="GenerateButton" Content="＋ ایجاد دستورکار از برنامه" Visibility="Collapsed" Click="Generate_Click"/><Button x:Name="MovementButton" Content="⇄ ثبت ورود / مصرف" Visibility="Collapsed" Click="Movement_Click"/><Button x:Name="HistoryButton" Content="گردش انبار" Visibility="Collapsed" Click="History_Click"/><StackPanel x:Name="ReportTools" Orientation="Horizontal" Visibility="Collapsed" VerticalAlignment="Center"><TextBlock Text="از تاریخ" VerticalAlignment="Center" Margin="5,0"/><Grid x:Name="ReportFromHost" Width="145"/><TextBlock Text="تا تاریخ" VerticalAlignment="Center" Margin="5,0"/><Grid x:Name="ReportToHost" Width="145"/><Button Content="اعمال فیلتر" Click="ApplyReportFilter_Click"/><Button Content="خروجی Excel" Background="#EAF1FB" Click="ExportReport_Click"/></StackPanel><Button Content="↻ بازخوانی" Click="Refresh_Click"/></StackPanel><TextBlock Text="ابزارهای بخش جاری" Foreground="#58718F" FontWeight="SemiBold" VerticalAlignment="Center" Margin="8,0,18,0"/></DockPanel>
   </Border>
-  <Grid Margin="26,20,26,24">
+  <Grid Margin="22,18,22,22">
    <Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
    <DockPanel Grid.Row="0" Margin="2,0,2,12"><StackPanel><TextBlock x:Name="PageTitle" Text="داشبورد" FontSize="26" FontWeight="Bold" Foreground="#243B5A"/><TextBlock x:Name="PageDescription" Text="سامانه مدیریت نگهداری و تعمیرات تجهیزات" Foreground="#718096" Margin="0,4,0,0"/><TextBlock x:Name="AutomationStatusText" Text="زمان‌بندی خودکار PM فعال است" Foreground="#28705A" FontSize="11" Margin="0,5,0,0"/></StackPanel><Border DockPanel.Dock="Left" Background="#EAF1FB" CornerRadius="4" Padding="10,5" VerticalAlignment="Center"><TextBlock Text="WALLCRETE  |  PM" Foreground="#365F9D" FontWeight="SemiBold"/></Border></DockPanel>
    <Border Grid.Row="1" Height="1" Background="#D9E0E8" Margin="0,0,0,12"/>
-   <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#DCE4EF" BorderThickness="1" CornerRadius="10" Padding="18">
+   <Border Grid.Row="2" Background="#FFFFFF" BorderBrush="#DCE4EF" BorderThickness="1" CornerRadius="12" Padding="18">
     <Grid><Grid.RowDefinitions><RowDefinition Height="Auto"/><RowDefinition Height="*"/></Grid.RowDefinitions>
      <Border Background="#F1F5FA" CornerRadius="6" Padding="11,8" Margin="0,0,0,12"><TextBlock Text="اطلاعات و سوابق" FontWeight="SemiBold" FontSize="14" Foreground="#34465E"/></Border>
      <ScrollViewer x:Name="DashboardPanel" Grid.Row="1" Visibility="Visible" VerticalScrollBarVisibility="Auto">
@@ -178,6 +195,5 @@
    </Border>
   </Grid>
   <!-- Compatibility host for existing navigation visibility logic -->
-  <StackPanel x:Name="Navigation" Visibility="Collapsed"/>
  </DockPanel>
 </Window>
