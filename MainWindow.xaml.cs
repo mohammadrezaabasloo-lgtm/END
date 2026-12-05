@@ -93,7 +93,22 @@ public partial class MainWindow : Window
         if (page == "Settings") { DatabasePathText.Text = Database.DbPath; BackupStatusText.Text = "وضعیت: آماده تهیه یا بازیابی نسخه پشتیبان."; }
         if (page == "Sms") LoadSmsSettings();
         ApplyRolePermissions();
+        UpdateNavigationSelection(page);
         LoadData();
+    }
+    private void UpdateNavigationSelection(string page)
+    {
+        foreach (var button in FindVisualChildren<Button>(this).Where(x => x.Tag is string))
+        {
+            bool selected = string.Equals(button.Tag?.ToString(), page, StringComparison.Ordinal);
+            button.Background = selected
+                ? new SolidColorBrush(Color.FromRgb(54, 84, 119))
+                : Brushes.Transparent;
+            button.Foreground = Brushes.White;
+            button.BorderBrush = selected
+                ? new SolidColorBrush(Color.FromRgb(85, 114, 148))
+                : Brushes.Transparent;
+        }
     }
     private bool IsManager => _currentUser.Role == "مدیر";
     private bool CanOpenPage(string page) => IsManager || ( _currentUser.Role == "تکنسین" ? page is "Dashboard" or "Equipment" or "Plans" or "WorkOrders" or "Parts" or "Calendar" : page is "Dashboard" or "Calendar" or "Reports");
@@ -105,7 +120,6 @@ public partial class MainWindow : Window
         if (!IsManager) { foreach (var b in FindVisualChildren<Button>(this).Where(x => x.Tag is string)) if (b.Tag is string page && CanOpenPage(page)) b.Visibility=Visibility.Visible; }
         if (!CanWrite(_page)) { AddButton.Visibility=Visibility.Collapsed; EditButton.Visibility=Visibility.Collapsed; DeleteButton.Visibility=Visibility.Collapsed; }
         else if (_page=="WorkOrders" && !IsManager) { AddButton.Visibility=Visibility.Visible; EditButton.Visibility=Visibility.Visible; DeleteButton.Visibility=Visibility.Collapsed; }
-        if (!IsManager) { RibbonTabs.Items.Cast<TabItem>().Where(t=>t.Header?.ToString()=="تنظیمات").ToList().ForEach(t=>t.Visibility=Visibility.Collapsed); }
     }
     private static IEnumerable<T> FindVisualChildren<T>(DependencyObject dep) where T:DependencyObject { if(dep==null)yield break; for(int i=0;i<VisualTreeHelper.GetChildrenCount(dep);i++){var child=VisualTreeHelper.GetChild(dep,i);if(child is T t)yield return t;foreach(var nested in FindVisualChildren<T>(child))yield return nested;} }
     private void AddButtonVisibility(bool visible)
